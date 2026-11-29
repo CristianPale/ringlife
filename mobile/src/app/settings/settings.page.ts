@@ -59,7 +59,7 @@ import { PLUGIN_GUIDE } from '../guida/guide';
 import { AlertsSettingsComponent } from '../avvisi/alerts-settings.component';
 import { AlertsService } from '../avvisi/alerts.service';
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.2.0';
 
 const THEME_OPTIONS: readonly ChipOption[] = [
   { code: 'system', label: 'Sistema' },

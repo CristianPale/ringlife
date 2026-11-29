@@ -51,3 +51,56 @@ export function recoveryWaiting(days: readonly DayView[]): { lead: string; hint:
     hint: `Il Recupero confronta la notte con la tua media, e la media si forma con ${BASELINE_NIGHTS} notti. ${sofar}: il primo Recupero arriva ${when} con l'anello al dito.`,
   };
 }
+
+/** Giorni con l'indice che servono prima del confronto con il tuo solito (la stessa media di 7 giorni). */
+export const INDEX_BASELINE_DAYS = 7;
+
+/**
+ * Quanti giorni mancano al confronto di un indice con il tuo solito. Il server confronta il valore del giorno con gli
+ * indici dei 28 giorni prima e chiede almeno 7 valori: il primo Recupero arriva all'ottava notte, il suo confronto
+ * circa una settimana dopo. `history` sono i valori dell'indice fino al giorno mostrato compreso.
+ */
+export function indexComparisonToGo(history: readonly number[]): number {
+  const before = Math.min(history.length - 1, 28);
+  return Math.max(0, INDEX_BASELINE_DAYS - Math.max(0, before));
+}
+
+/** «domani», «tra 3 giorni». */
+export function daysToGoText(toGo: number): string {
+  return toGo <= 1 ? 'domani' : `tra ${toGo} giorni`;
+}
+
+/** Il segnale dei Segnali di affaticamento, la sua misura della notte e il nome con l'articolo. */
+const STRAIN_FEATURES = {
+  rhr: { feature: 'resting_hr', the: 'il battito a riposo' },
+  hrv: { feature: 'hrv_night', the: "l'HRV" },
+  temp: { feature: 'temp_night', the: 'la temperatura della notte' },
+} as const;
+
+/**
+ * Perché i Segnali di affaticamento non si possono ancora valutare: per ogni segnale senza scostamento, quante notti
+ * mancano alla sua media, oppure che quella notte l'anello non l'ha misurato. `days` fino al giorno mostrato.
+ */
+export function strainWaiting(
+  days: readonly DayView[],
+  deviations: { rhr: number | null; hrv: number | null; temp: number | null },
+): string {
+  const last = days[days.length - 1];
+  const parts: string[] = [];
+  for (const id of ['rhr', 'hrv', 'temp'] as const) {
+    if (deviations[id] !== null) {
+      continue;
+    }
+    const { feature, the } = STRAIN_FEATURES[id];
+    const has = (d: DayView) => typeof d.features?.[feature] === 'number';
+    const { toGo } = nightsProgress(days, has);
+    if (toGo > 0) {
+      parts.push(`per ${the} ${nightsToGoText(toGo)}`);
+    } else if (last && !has(last)) {
+      parts.push(`quella notte l'anello non ha misurato ${the}`);
+    } else {
+      parts.push(`${the} non ha ancora la tua media`);
+    }
+  }
+  return `Servono i tre segnali confrontati con la tua media: ${parts.join('; ')}.`;
+}

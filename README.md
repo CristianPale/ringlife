@@ -42,7 +42,8 @@ RingLife turns a Colmi R09 smart ring into a personal health dashboard that you 
 | You have | Do this |
 |---|---|
 | **Home Assistant OS** (amd64) with the Mosquitto app | Add this repository as an app repository, install **RingLife**, set a pairing secret. [![Add repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https://github.com/CristianPale/ringlife) |
-| **An iPhone and an Apple developer account** | Build the app with the included GitHub Actions workflow and install it from TestFlight: [docs/ios-build.md](docs/ios-build.md). There is no App Store listing. |
+| **An iPhone** | Sideload `ringlife-X.Y.Z.ipa` from the [latest release](https://github.com/CristianPale/ringlife/releases/latest) with a free Apple ID (AltStore, SideStore, Sideloadly): no push notifications, signature renewed every 7 days. [How](docs/ios-build.md#sideload-the-ipa) |
+| **An iPhone and an Apple developer account** | Build the app with the included GitHub Actions workflow and install it from TestFlight, with push notifications: [docs/ios-build.md](docs/ios-build.md). There is no App Store listing. |
 | **An Android phone** | Install the APK from the [latest release](https://github.com/CristianPale/ringlife/releases/latest). Available but untested, and it syncs only while the app is open: [docs/android.md](docs/android.md). |
 | **A Colmi R09 ring** | Close the vendor app, open RingLife and follow the first-run setup: server address, pairing secret, ring. The parsers were checked on firmware 3.00.03. |
 | **Tailscale** (optional) | Sync from outside home over HTTPS, with no port open to the internet: [docs/home-assistant.md](docs/home-assistant.md#network-and-tls). |

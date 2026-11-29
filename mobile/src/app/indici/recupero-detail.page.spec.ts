@@ -42,9 +42,12 @@ describe('RecuperoDetailPage', () => {
     expect(toned?.textContent).toBe('sotto il tuo solito');
   });
 
-  it('says it is calibrating when there is no average yet', async () => {
-    const root = await render({ ...RECUPERO_SAMPLE, indexDeviation: null, indexRange: null });
-    expect(root.querySelector('h1.lead')?.textContent).toContain('ancora in calibrazione');
+  it('gives the number and when the comparison with your usual Recupero arrives, before 7 earlier Recuperi', async () => {
+    const root = await render({ ...RECUPERO_SAMPLE, indexDeviation: null, indexRange: null, history: [70, 66, 64] });
+    const lead = root.querySelector('h1.lead')?.textContent ?? '';
+    expect(lead).toContain('Il recupero di oggi è 64 su 100');
+    expect(lead).toContain('il confronto con il tuo solito Recupero arriva tra 5 giorni');
+    expect(lead).not.toContain('calibrazione');
     expect(root.querySelector('.hero app-livella .empty')).not.toBeNull();
   });
 
@@ -181,9 +184,12 @@ describe('RecuperoDetailPage', () => {
       expect(root.querySelector('.strain-cause')).toBeNull();
     });
 
-    it('shows calibration instead of a level without a baseline', async () => {
+    it('says which signal lacks its average instead of a level', async () => {
       const root = await render({ ...RECUPERO_SAMPLE, deviations: { rhr: null, hrv: -1.5, temp: 0 } });
-      expect(root.querySelector('.strain')?.textContent).toContain('Calibrazione in corso');
+      const text = root.querySelector('.strain')?.textContent ?? '';
+      expect(text).toContain('Non ancora valutabili');
+      expect(text).toContain('il battito a riposo');
+      expect(text).not.toContain("l'HRV");
       expect(root.querySelectorAll('.strain-row')).toHaveLength(0);
     });
   });

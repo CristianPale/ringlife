@@ -306,6 +306,42 @@ jobs:
             -authenticationKeyID "$ASC_API_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_API_ISSUER_ID"
 
+      # IPA senza firma per il sideload (docs/adr/0051), dopo l'upload: un errore qui non tocca mai TestFlight.
+      # Dall'archivio si tolgono firme, profili, l'estensione delle notifiche (le push non funzionano in sideload) e il
+      # gruppo del portachiavi con il Team ID; lo strumento di sideload rifirma con l'Apple ID di chi installa.
+      - name: IPA per il sideload (senza firma)
+        id: ipa
+        continue-on-error: true
+        env:
+          IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/sideload"
+          rm -rf "$work" && mkdir -p "$work/Payload" "$RUNNER_TEMP/ipa"
+          cp -R build/App.xcarchive/Products/Applications/App.app "$work/Payload/"
+          app="$work/Payload/App.app"
+          rm -rf "$app/PlugIns/RingLifeNotifications.appex"
+          /usr/libexec/PlistBuddy -c "Delete :RingLifeKeychainGroup" "$app/Info.plist" || true
+          find "$app" -name embedded.mobileprovision -delete
+          find "$app" -name _CodeSignature -type d -prune -exec rm -rf {} +
+          find "$app" -type f -print0 | while IFS= read -r -d '' f; do
+            if file -b "$f" | grep -q '^Mach-O'; then codesign --remove-signature "$f"; fi
+          done
+          if grep -rqF "$IOS_TEAM_ID" "$work/Payload"; then
+            echo "::error::Il Team ID e' ancora nell'IPA: niente sideload in questa versione."
+            exit 1
+          fi
+          (cd "$work" && zip -qry "$RUNNER_TEMP/ipa/ringlife-${VERSION}.ipa" Payload)
+          (cd "$RUNNER_TEMP/ipa" && shasum -a 256 "ringlife-${VERSION}.ipa" > "ringlife-${VERSION}.ipa.sha256")
+          ls -l "$RUNNER_TEMP/ipa"
+      - uses: actions/upload-artifact@v4
+        if: steps.ipa.outcome == 'success'
+        with:
+          name: ringlife-ios-ipa
+          path: ${{ runner.temp }}/ipa/
+          retention-days: 7
+
       # Rimuove keychain, certificato e chiave API dal runner anche se un passo
       # precedente e' fallito.
       - name: Pulizia segreti dal runner

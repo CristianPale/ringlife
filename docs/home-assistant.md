@@ -41,7 +41,7 @@ The Supervisor pulls `<image>:<version>`, with `image` and `version` from `ha-ap
 
 Only the image and the list of versions come from GitHub. Your data, the database and the computations stay in `/data` on your server, and the app never sends anything to GitHub. If GitHub were unavailable, the installed app would keep working; you would only need another source to update or reinstall it.
 
-In a fork, change `image` in `config.yaml` to `ghcr.io/<your user>/ringlife`, push a version tag so the workflow builds the image, then make the `ringlife` package public once: GitHub › your profile › Packages › ringlife › Package settings › Change visibility. The workflow stops with an error if `image` does not match the repository owner.
+In a fork, change `image` in `config.yaml` to `ghcr.io/<your user>/ringlife`, run the workflow «HA app image» from the Actions tab with a version tag (for example `v1.1.0`) so it builds the image, then make the `ringlife` package public once: GitHub › your profile › Packages › ringlife › Package settings › Change visibility. The workflow stops with an error if `image` does not match the repository owner.
 
 ## Install as a local app
 

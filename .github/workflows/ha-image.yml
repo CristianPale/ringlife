@@ -1,6 +1,7 @@
 # Builds the server image of the Home Assistant app and pushes it to GitHub Container Registry, so that Home Assistant
 # installs the app from this repository without building it on the device (`image` in ha-app/ringlife/config.yaml).
-# Runs on every version tag pushed to this repository, or by hand with a tag.
+# The release export starts it after each push (gh workflow run, a pushed tag alone did not trigger it); it can also
+# be started by hand with a version tag: v1.1.0 or 1.1.0 both work.
 #
 # After the first push the package is private: open the package settings on GitHub (Packages > ringlife >
 # Package settings > Change visibility) and make it public once, or Home Assistant cannot pull it.
@@ -8,12 +9,10 @@
 name: HA app image
 
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
     inputs:
       ref:
-        description: "Version tag to build, for example v1.0.0"
+        description: "Version tag to build, for example v1.1.0"
         required: true
 
 permissions:
@@ -21,16 +20,25 @@ permissions:
   packages: write
 
 concurrency:
-  group: ha-image-${{ inputs.ref || github.ref_name }}
+  group: ha-image-${{ inputs.ref }}
   cancel-in-progress: false
 
 jobs:
   image:
     runs-on: ubuntu-latest
     steps:
+      - name: Tag
+        id: tag
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          ref="$(printf '%s' "$REF" | tr -d '[:space:]')"
+          case "$ref" in v*) ;; *) ref="v${ref}" ;; esac
+          echo "Building ${ref}"
+          echo "ref=${ref}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: refs/tags/${{ steps.tag.outputs.ref }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -39,7 +47,7 @@ jobs:
       - name: Version and image name
         id: meta
         env:
-          REF: ${{ inputs.ref || github.ref_name }}
+          REF: ${{ steps.tag.outputs.ref }}
           OWNER: ${{ github.repository_owner }}
         run: |
           version="${REF#v}"

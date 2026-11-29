@@ -8,6 +8,16 @@ Una sola versione per l'app sull'iPhone e per il server di casa (l'app di Home A
 
 ### Correzioni
 
+## 1.2.0 — 29 novembre 2026
+
+### Novità
+
+- iPhone: ogni release ha anche un'IPA senza firma da installare con il sideload (AltStore, SideStore, Sideloadly) e un Apple ID gratuito, senza notifiche push. La strada provata resta TestFlight.
+
+### Correzioni
+
+- Recupero: con il punteggio già calcolato non dice più «ancora in calibrazione». Dice il numero e fra quanti giorni arriva il confronto con il tuo solito Recupero (servono 7 Recuperi prima); i Segnali di affaticamento dicono quale segnale aspetta ancora la tua media.
+
 ## 1.1.0 — 26 novembre 2026
 
 ### Novità

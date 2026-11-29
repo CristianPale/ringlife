@@ -1,10 +1,31 @@
 # Building the iOS app
 
-RingLife has no App Store listing. To use the iOS app, you build it and sign it with your own Apple developer account. You can build it on a Mac with Xcode, or on GitHub Actions macOS runners and install it from TestFlight.
+RingLife has no App Store listing. There are two ways to get the iOS app:
+
+- **Sideload the IPA** from a release with a sideloading tool and a free Apple ID. No build, no Mac, no paid account, but no push notifications and a 7-day signature to renew. See [Sideload the IPA](#sideload-the-ipa).
+- **Build it** and sign it with your own Apple developer account, on a Mac with Xcode or on GitHub Actions macOS runners, and install it from TestFlight. This is the tested path.
 
 The app UI is in Italian. Some names below (settings sections, the Shortcuts action) are quoted as they appear in the app.
 
 The source of the app is in `mobile/`: Ionic and Angular, packaged with Capacitor. The iOS project is `mobile/ios/App/App.xcodeproj`. iPhone is the main platform. Android builds, but it is not the platform the project tests on (see [Android](#android)).
+
+## Sideload the IPA
+
+Every release has `ringlife-X.Y.Z.ipa` and its `.sha256`. The IPA is **unsigned**: a sideloading tool signs it with your Apple ID when it installs it on your iPhone. The tested way to run RingLife is a TestFlight build; the sideloaded IPA comes from the same build but has not been tested on a phone.
+
+1. Download `ringlife-X.Y.Z.ipa` from the [latest release](https://github.com/CristianPale/ringlife/releases/latest).
+2. Install it with a sideloading tool that signs apps with your Apple ID, for example AltStore, SideStore or Sideloadly. Follow the tool's own guide.
+3. On the iPhone, trust the developer profile if iOS asks (Settings › General › VPN & Device Management), and turn on Developer Mode if your iOS version requires it.
+4. Open RingLife, allow Bluetooth and notifications, and follow the first-run setup: server address, pairing secret, ring.
+
+What changes compared with your own build:
+
+- **The signature lasts 7 days with a free Apple ID** (a year with a paid one). Refresh it with the tool before it expires, or the app stops opening. Your data stays in the app across refreshes.
+- **No push notifications.** Push needs a capability that a free Apple ID does not have, so the IPA does not include the notification extension. Alerts arrive when the app reads the ring, in the foreground or in the background.
+- A free Apple ID allows only a few sideloaded apps at a time (3 with most tools).
+- Background reading, Shortcuts, Bluetooth and local notifications need no special capability and should work as in a TestFlight build.
+
+How the IPA is made: after the TestFlight upload, the iOS workflow copies the app from the archive, removes its signatures, provisioning profiles, the notification extension and the keychain group key (`RingLifeKeychainGroup`, which holds the team ID), checks that the team ID appears nowhere, and zips it as `Payload/App.app`. A failure in this step never affects the TestFlight upload.
 
 ## Requirements
 

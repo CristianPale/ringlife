@@ -1,5 +1,5 @@
 import { DayView } from '../api/api.model';
-import { nightsProgress, nightsToGoText, recoveryWaiting } from './calibration';
+import { daysToGoText, indexComparisonToGo, nightsProgress, nightsToGoText, recoveryWaiting, strainWaiting } from './calibration';
 
 const day = (key: string, features: Record<string, number> = {}): DayView => ({
   day: key,
@@ -58,5 +58,27 @@ describe('calibration', () => {
     const waiting = recoveryWaiting(days(9, () => true));
     expect(waiting.lead).toBe('Nessun dato ancora.');
     expect(waiting.hint).toContain('Le notti per la tua media ci sono');
+  });
+
+  it('counts the days before the comparison of an index with your usual: 7 earlier values', () => {
+    expect(indexComparisonToGo([64])).toBe(7);
+    expect(indexComparisonToGo([70, 66, 64])).toBe(5);
+    expect(indexComparisonToGo([1, 2, 3, 4, 5, 6, 7, 8])).toBe(0);
+    expect(daysToGoText(1)).toBe('domani');
+    expect(daysToGoText(5)).toBe('tra 5 giorni');
+  });
+
+  it('says which fatigue signal waits for its average, or was not measured that night', () => {
+    const nights = days(9, () => true).map((d) => ({ ...d, features: { ...d.features, hrv_night: 40 } }));
+    const twoTemps = nights.map((d, i) => (i >= 7 ? { ...d, features: { ...d.features, temp_night: 34 } } : d));
+    const text = strainWaiting(twoTemps, { rhr: 0.2, hrv: -0.3, temp: null });
+    expect(text).toContain('per la temperatura della notte mancano 6 notti');
+    expect(text).not.toContain('battito');
+
+    const noTempLastNight: DayView[] = nights.map((d) => ({ ...d, features: { ...d.features, temp_night: 34 } }));
+    noTempLastNight[noTempLastNight.length - 1] = { ...noTempLastNight[8], features: { resting_hr: 55, hrv_night: 40 } };
+    expect(strainWaiting(noTempLastNight, { rhr: 0.2, hrv: -0.3, temp: null })).toContain(
+      "quella notte l'anello non ha misurato la temperatura della notte",
+    );
   });
 });

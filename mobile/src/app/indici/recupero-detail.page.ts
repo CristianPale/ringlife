@@ -24,7 +24,7 @@ import {
   verdictFor,
 } from './recupero.model';
 import { RECUPERO_DATA } from './recupero.data';
-import { recoveryWaiting } from './calibration';
+import { daysToGoText, indexComparisonToGo, recoveryWaiting, strainWaiting } from './calibration';
 import { StrainCause, StrainSignalId, alcoholEveningBefore, evaluateStrain } from './strain.model';
 import { InfoLinkComponent } from '../guida/info-link.component';
 
@@ -237,6 +237,8 @@ export class RecuperoDetailPage {
   /** Il server non ha ancora questo risultato: la pagina dice «nessun dato», mai l'esempio. */
   protected readonly hasData = computed(() => this.source() !== null);
   protected readonly data = computed(() => this.source()!);
+  /** I giorni fino a quello mostrato: servono a dire quanto manca alle medie. */
+  private readonly shownDays = computed(() => daysUpTo(this.days.days(), this.selectedDay()));
   /** Senza Recupero: quasi sempre la calibrazione, con quante notti mancano. */
   protected readonly waiting = computed(() => recoveryWaiting(this.days.days()));
   private readonly journal = inject(JournalService);
@@ -262,7 +264,12 @@ export class RecuperoDetailPage {
     const when = day === null ? 'di oggi' : `di ${dayName(day, new Date())}`;
     const parts: { text: string; tone?: 'peggio' | 'meglio' }[] = [{ text: `Il recupero ${when} è ` }];
     if (deviation === null) {
-      parts.push({ text: 'ancora in calibrazione' });
+      // Il numero c'è: manca solo il confronto con i tuoi Recuperi dei giorni prima (servono 7 valori).
+      const toGo = indexComparisonToGo(this.data().history);
+      parts.push({ text: `${this.data().value} su 100` });
+      parts.push({
+        text: toGo > 0 ? `; il confronto con il tuo solito Recupero arriva ${daysToGoText(toGo)}` : '; il confronto con il tuo solito non è disponibile per questo giorno',
+      });
     } else {
       const standing = standingOf(deviation);
       const words = standing === 'peggio' ? 'sotto il tuo solito' : standing === 'meglio' ? 'sopra il tuo solito' : 'come il tuo solito';
@@ -287,8 +294,8 @@ export class RecuperoDetailPage {
     switch (strain.level) {
       case null:
         return {
-          title: 'Calibrazione in corso',
-          detail: 'Servono almeno 7 giorni di dati per confrontarti con la tua media.',
+          title: 'Non ancora valutabili',
+          detail: strainWaiting(this.shownDays(), this.data().deviations),
         };
       case 'alto':
         return { title: 'Riposo consigliato oggi', detail: 'Tutti e tre i segnali indicano fatica insieme.' };
