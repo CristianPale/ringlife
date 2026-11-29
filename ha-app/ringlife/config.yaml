@@ -2,7 +2,7 @@
 # Lo schema delle opzioni va verificato sulla documentazione sviluppatori corrente ("App configuration"):
 # questo file non e' ancora stato provato su un Supervisor vero.
 name: RingLife
-version: "1.2.0"
+version: "1.2.1"
 slug: ringlife
 description: Backend personale per l'anello Colmi R09 (indici giornalieri, recupero, sonno)
 arch:

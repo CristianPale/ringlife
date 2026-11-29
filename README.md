@@ -20,6 +20,7 @@
 </p>
 
 <p align="center">
+  <a href="#screenshots">Screenshots</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#what-you-get">What you get</a> ·
   <a href="#how-it-works">How it works</a> ·
@@ -36,6 +37,25 @@ RingLife turns a Colmi R09 smart ring into a personal health dashboard that you 
 
 > [!IMPORTANT]
 > RingLife is not a medical device. Its scores, estimates and alerts are not diagnoses and are no substitute for a doctor.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="25%"><img src="docs/assets/screenshots/today.png" alt="Today: 24-hour ring with last night's sleep, usual sleep window, caffeine window and the Recovery score"></td>
+    <td width="25%"><img src="docs/assets/screenshots/today-scores.png" alt="Today: summary sentence, then Sleep, Movement and Stress against your own average"></td>
+    <td width="25%"><img src="docs/assets/screenshots/sleep.png" alt="Sleep: duration, Sleep score against your usual range, sleep stages"></td>
+    <td width="25%"><img src="docs/assets/screenshots/recovery.png" alt="Recovery detail: the contributors to the score and their weights"></td>
+  </tr>
+  <tr>
+    <td>Today: the 24-hour ring with sleep, caffeine window and Recovery</td>
+    <td>Today: the day in one sentence, each score against your average</td>
+    <td>Sleep: duration, score and stages</td>
+    <td>Recovery: what moved the number</td>
+  </tr>
+</table>
+
+Sample data, not a real person. The app interface is in Italian.
 
 ## Quick start
 

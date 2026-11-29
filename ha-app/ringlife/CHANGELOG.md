@@ -8,6 +8,12 @@ Una sola versione per l'app sull'iPhone e per il server di casa (l'app di Home A
 
 ### Correzioni
 
+## 1.2.1 — 29 novembre 2026
+
+### Correzioni
+
+- Pagina del progetto: il README pubblico mostra le schermate dell'app.
+
 ## 1.2.0 — 29 novembre 2026
 
 ### Novità
