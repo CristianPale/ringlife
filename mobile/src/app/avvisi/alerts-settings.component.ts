@@ -4,47 +4,50 @@ import { SwitchRowComponent } from '../shared/switch-row.component';
 import { SettingsService } from '../settings/settings.service';
 import { AlertsService } from './alerts.service';
 import { PushService, pushText } from './push.service';
+import { t } from '../i18n/i18n';
 import {
-  AlertDelivery,
   AlertLevel,
   AlertRule,
-  AlertSensitivity,
+  AlertSettings,
   AlertsConfigPatch,
-  COMPARISON_LABELS,
   CUSTOM_DAYS,
   CustomComparison,
   CustomMetric,
   CustomRule,
   CustomRuleDraft,
-  DELIVERY_LABELS,
-  SENSITIVITY_LABELS,
+  DELIVERIES,
+  SENSITIVITIES,
   amountRange,
+  comparisonLabel,
   comparisonsOf,
   customRuleName,
   defaultCustomDraft,
+  deliveryLabel,
   isAverageComparison,
-  italianNumber,
+  levelLabel,
   proposedQuietHours,
   proposedThresholds,
+  ruleNumber,
+  sensitivityLabel,
   validCustomDraft,
 } from './alerts.model';
 
-const SENSITIVITY_OPTIONS = (Object.keys(SENSITIVITY_LABELS) as AlertSensitivity[]).map((code) => ({
-  code,
-  label: SENSITIVITY_LABELS[code],
-}));
-const DELIVERY_OPTIONS = (Object.keys(DELIVERY_LABELS) as AlertDelivery[]).map((code) => ({
-  code,
-  label: DELIVERY_LABELS[code],
-}));
-const LEVEL_OPTIONS: { code: AlertLevel; label: string }[] = [
-  { code: 'attenzione', label: 'Attenzione' },
-  { code: 'alto', label: 'Alto' },
-];
-const LOCK_OPTIONS = [
-  { code: 'breve', label: 'Il problema in breve' },
-  { code: 'generico', label: 'Generico' },
-];
+const LEVELS: readonly AlertLevel[] = ['attenzione', 'alto'];
+const LOCK_SCREENS: readonly AlertSettings['lockScreen'][] = ['breve', 'generico'];
+
+// Options are built when read, so their labels follow the language (docs/adr/0054).
+function sensitivityOptions() {
+  return SENSITIVITIES.map((code) => ({ code, label: sensitivityLabel(code) }));
+}
+function deliveryOptions() {
+  return DELIVERIES.map((code) => ({ code, label: deliveryLabel(code) }));
+}
+function levelOptions(): { code: AlertLevel; label: string }[] {
+  return LEVELS.map((code) => ({ code, label: levelLabel(code) }));
+}
+function lockOptions() {
+  return LOCK_SCREENS.map((code) => ({ code, label: t(`avvisi.lock.${code}`) }));
+}
 
 /**
  * Le impostazioni degli avvisi (docs/adr/0045), in Impostazioni › Notifiche e nel passo «Avvisi» del wizard. La
@@ -160,9 +163,9 @@ const LOCK_OPTIONS = [
     }
     @if (config(); as c) {
       <section aria-labelledby="avvisi-generali">
-        <h2 id="avvisi-generali">Per tutti gli avvisi</h2>
+        <h2 id="avvisi-generali">{{ t('avvisi.settings.general') }}</h2>
         <label class="field">
-          <span>Ore silenziose dalle</span>
+          <span>{{ t('avvisi.settings.quietFrom') }}</span>
           <input
             #quietStart
             type="time"
@@ -171,7 +174,7 @@ const LOCK_OPTIONS = [
           />
         </label>
         <label class="field">
-          <span>alle</span>
+          <span>{{ t('avvisi.settings.quietTo') }}</span>
           <input
             #quietEnd
             type="time"
@@ -179,24 +182,24 @@ const LOCK_OPTIONS = [
             (change)="saveSettings({ quietEnd: quietEnd.value })"
           />
         </label>
-        <p class="hint">Nelle ore silenziose le notifiche aspettano: arrivano alla fine.</p>
-        <span class="option-label">Testo sulla schermata bloccata</span>
+        <p class="hint">{{ t('avvisi.settings.quietHint') }}</p>
+        <span class="option-label">{{ t('avvisi.settings.lockScreen') }}</span>
         <app-chip-group
-          label="Testo sulla schermata bloccata"
-          [options]="lockOptions"
+          [label]="t('avvisi.settings.lockScreen')"
+          [options]="lockOptions()"
           [selected]="[c.settings.lockScreen]"
           (changed)="$event[0] && saveSettings({ lockScreen: $any($event[0]) })"
         ></app-chip-group>
         <app-switch-row
-          label="Anche in Home Assistant"
-          description="Un'entità con quanti avvisi non hai visto e l'ultimo. Le notifiche di Home Assistant passano da servizi esterni."
+          [label]="t('avvisi.settings.homeAssistant')"
+          [description]="t('avvisi.settings.homeAssistantDescription')"
           [checked]="c.settings.homeAssistant"
           (toggled)="saveSettings({ homeAssistant: $event })"
         ></app-switch-row>
       </section>
 
       <section aria-labelledby="avvisi-regole">
-        <h2 id="avvisi-regole">Gli avvisi</h2>
+        <h2 id="avvisi-regole">{{ t('avvisi.settings.rules') }}</h2>
         @for (rule of c.rules; track rule.id) {
           <app-switch-row
             [label]="rule.name"
@@ -205,20 +208,20 @@ const LOCK_OPTIONS = [
             (toggled)="saveRule(rule.id, { enabled: $event })"
           ></app-switch-row>
           @if (rule.enabled) {
-            <div class="options" role="group" [attr.aria-label]="'Opzioni di ' + rule.name">
+            <div class="options" role="group" [attr.aria-label]="t('avvisi.settings.optionsOf', { name: rule.name })">
               @if (rule.params.sensitivity && rule.sensitivity) {
-                <span class="option-label">Sensibilità</span>
+                <span class="option-label">{{ t('avvisi.settings.sensitivity') }}</span>
                 <app-chip-group
                   variant="filter"
-                  [label]="'Sensibilità di ' + rule.name"
-                  [options]="sensitivityOptions"
+                  [label]="t('avvisi.settings.sensitivityOf', { name: rule.name })"
+                  [options]="sensitivityOptions()"
                   [selected]="[rule.sensitivity]"
                   (changed)="$event[0] && saveRule(rule.id, { sensitivity: $any($event[0]) })"
                 ></app-chip-group>
               }
               @if (rule.params.days; as range) {
                 <label class="field">
-                  <span>Giorni di fila</span>
+                  <span>{{ t('avvisi.settings.daysInRow') }}</span>
                   <select #days (change)="saveRule(rule.id, { days: +days.value })">
                     @for (n of range_(range.min, range.max); track n) {
                       <option [value]="n" [selected]="n === rule.days">{{ n }}</option>
@@ -226,31 +229,31 @@ const LOCK_OPTIONS = [
                   </select>
                 </label>
               }
-              @if (rule.params.threshold; as t) {
+              @if (rule.params.threshold; as th) {
                 <label class="field">
-                  <span>Soglia, {{ t.unit }}</span>
+                  <span>{{ t('avvisi.settings.threshold', { unit: th.unit }) }}</span>
                   <input
                     #threshold
                     type="number"
                     inputmode="decimal"
-                    [min]="t.min"
-                    [max]="t.max"
-                    [step]="t.step"
+                    [min]="th.min"
+                    [max]="th.max"
+                    [step]="th.step"
                     [value]="rule.threshold"
                     (change)="saveThreshold(rule, threshold)"
                   />
                 </label>
               }
-              <span class="option-label">Come arriva</span>
+              <span class="option-label">{{ t('avvisi.settings.delivery') }}</span>
               <app-chip-group
                 variant="filter"
-                [label]="'Come arriva ' + rule.name"
-                [options]="deliveryOptions"
+                [label]="t('avvisi.settings.deliveryOf', { name: rule.name })"
+                [options]="deliveryOptions()"
                 [selected]="[rule.delivery]"
                 (changed)="$event[0] && saveRule(rule.id, { delivery: $any($event[0]) })"
               ></app-chip-group>
               @if (rule.delivery === 'importante') {
-                <p class="hint">Passa la modalità Full immersion.</p>
+                <p class="hint">{{ t('avvisi.settings.importantHint') }}</p>
               }
             </div>
           }
@@ -258,7 +261,7 @@ const LOCK_OPTIONS = [
       </section>
       @if (!wizard() && c.metrics?.length) {
         <section aria-labelledby="avvisi-tuoi">
-          <h2 id="avvisi-tuoi">I tuoi avvisi</h2>
+          <h2 id="avvisi-tuoi">{{ t('avvisi.settings.yours') }}</h2>
           @for (rule of c.custom ?? []; track rule.id) {
             <app-switch-row
               [label]="rule.name"
@@ -266,13 +269,13 @@ const LOCK_OPTIONS = [
               [checked]="rule.enabled"
               (toggled)="updateCustom(rule.id, { enabled: $event })"
             ></app-switch-row>
-            <div class="options" role="group" [attr.aria-label]="'Opzioni di ' + rule.name">
+            <div class="options" role="group" [attr.aria-label]="t('avvisi.settings.optionsOf', { name: rule.name })">
               @if (rule.enabled) {
-                <span class="option-label">Come arriva</span>
+                <span class="option-label">{{ t('avvisi.settings.delivery') }}</span>
                 <app-chip-group
                   variant="filter"
-                  [label]="'Come arriva ' + rule.name"
-                  [options]="deliveryOptions"
+                  [label]="t('avvisi.settings.deliveryOf', { name: rule.name })"
+                  [options]="deliveryOptions()"
                   [selected]="[rule.delivery]"
                   (changed)="$event[0] && updateCustom(rule.id, { delivery: $any($event[0]) })"
                 ></app-chip-group>
@@ -283,18 +286,16 @@ const LOCK_OPTIONS = [
                 [attr.aria-label]="removeLabel(rule)"
                 (click)="removeCustom(rule.id)"
               >
-                Togli
+                {{ t('avvisi.settings.remove') }}
               </button>
             </div>
           } @empty {
-            <p class="hint">
-              Costruisci un avviso da una misura: per esempio «Passi sotto 3.000 per 3 giorni di fila».
-            </p>
+            <p class="hint">{{ t('avvisi.settings.customEmpty') }}</p>
           }
           @if (draft(); as d) {
-            <div class="builder" role="group" aria-label="Nuovo avviso">
+            <div class="builder" role="group" [attr.aria-label]="t('avvisi.settings.newAlert')">
               <label class="field">
-                <span>Misura</span>
+                <span>{{ t('avvisi.settings.metric') }}</span>
                 <select #metric (change)="pickMetric(metric.value)">
                   @for (m of c.metrics; track m.id) {
                     <option [value]="m.id" [selected]="m.id === d.metric">{{ m.name }}</option>
@@ -302,10 +303,10 @@ const LOCK_OPTIONS = [
                 </select>
               </label>
               @if (draftMetric(); as m) {
-                <span class="option-label">Confronto</span>
+                <span class="option-label">{{ t('avvisi.settings.comparison') }}</span>
                 <app-chip-group
                   variant="filter"
-                  label="Confronto"
+                  [label]="t('avvisi.settings.comparison')"
                   [options]="comparisonOptions(m)"
                   [selected]="[d.comparison]"
                   (changed)="$event[0] && pickComparison(m, $any($event[0]))"
@@ -326,26 +327,26 @@ const LOCK_OPTIONS = [
                   </label>
                 }
                 <label class="field">
-                  <span>{{ m.night ? 'Notti di fila' : 'Giorni di fila' }}</span>
+                  <span>{{ m.night ? t('avvisi.settings.nightsInRow') : t('avvisi.settings.daysInRow') }}</span>
                   <select #days (change)="setDraft({ days: +days.value })">
                     @for (n of range_(customDays.min, customDays.max); track n) {
                       <option [value]="n" [selected]="n === d.days">{{ n }}</option>
                     }
                   </select>
                 </label>
-                <span class="option-label">Livello</span>
+                <span class="option-label">{{ t('avvisi.settings.level') }}</span>
                 <app-chip-group
                   variant="filter"
-                  label="Livello"
-                  [options]="levelOptions"
+                  [label]="t('avvisi.settings.level')"
+                  [options]="levelOptions()"
                   [selected]="[d.level]"
                   (changed)="$event[0] && setDraft({ level: $any($event[0]) })"
                 ></app-chip-group>
-                <span class="option-label">Come arriva</span>
+                <span class="option-label">{{ t('avvisi.settings.delivery') }}</span>
                 <app-chip-group
                   variant="filter"
-                  label="Come arriva il nuovo avviso"
-                  [options]="deliveryOptions"
+                  [label]="t('avvisi.settings.deliveryNew')"
+                  [options]="deliveryOptions()"
                   [selected]="[d.delivery]"
                   (changed)="$event[0] && setDraft({ delivery: $any($event[0]) })"
                 ></app-chip-group>
@@ -354,14 +355,14 @@ const LOCK_OPTIONS = [
                   <p class="error">{{ rangeHint(m, d.comparison) }}</p>
                 }
                 @if (isAverage(d.comparison)) {
-                  <p class="hint">Confronta con la tua media: parte dall'ottava notte.</p>
+                  <p class="hint">{{ t('avvisi.settings.usesAverage') }}</p>
                 }
               }
               <div class="buttons">
                 <button type="button" class="button" [disabled]="!draftValid() || saving()" (click)="createCustom()">
-                  Crea l'avviso
+                  {{ t('avvisi.settings.create') }}
                 </button>
-                <button type="button" class="button" (click)="draft.set(null)">Annulla</button>
+                <button type="button" class="button" (click)="draft.set(null)">{{ t('avvisi.settings.cancel') }}</button>
               </div>
             </div>
           } @else {
@@ -371,10 +372,10 @@ const LOCK_OPTIONS = [
               [disabled]="(c.custom?.length ?? 0) >= (c.maxCustom ?? 20)"
               (click)="startDraft(c.metrics[0])"
             >
-              Aggiungi un avviso
+              {{ t('avvisi.settings.add') }}
             </button>
             @if ((c.custom?.length ?? 0) >= (c.maxCustom ?? 20)) {
-              <p class="hint">Al massimo {{ c.maxCustom ?? 20 }} avvisi tuoi: togline uno per aggiungerne un altro.</p>
+              <p class="hint">{{ t('avvisi.settings.maxCustom', { max: c.maxCustom ?? 20 }) }}</p>
             }
           }
         </section>
@@ -383,32 +384,32 @@ const LOCK_OPTIONS = [
       <p class="hint">
         {{
           loading()
-            ? 'Carico gli avvisi dal server…'
-            : 'Collega il telefono al server di casa per scegliere gli avvisi.'
+            ? t('avvisi.settings.loading')
+            : t('avvisi.settings.connect')
         }}
       </p>
     }
 
     @if (!wizard()) {
       <section aria-labelledby="avvisi-push">
-        <h2 id="avvisi-push">Notifiche dal server di casa</h2>
+        <h2 id="avvisi-push">{{ t('avvisi.settings.push') }}</h2>
         <p class="hint" aria-live="polite">{{ pushState() }}</p>
         @if (push.enabled()) {
-          <button type="button" class="button" [disabled]="push.busy()" (click)="push.disable()">Disattiva</button>
+          <button type="button" class="button" [disabled]="push.busy()" (click)="push.disable()">{{ t('avvisi.settings.pushOff') }}</button>
         } @else {
-          <button type="button" class="button" [disabled]="push.busy()" (click)="push.enable()">Attiva</button>
+          <button type="button" class="button" [disabled]="push.busy()" (click)="push.enable()">{{ t('avvisi.settings.pushOn') }}</button>
         }
       </section>
 
       <section aria-labelledby="avvisi-telefono">
-        <h2 id="avvisi-telefono">Dal telefono</h2>
+        <h2 id="avvisi-telefono">{{ t('avvisi.settings.phone') }}</h2>
         <app-switch-row
-          label="Anello non letto da 24 ore"
-          description="Una notifica se per un giorno nessuno legge l'anello, anche con l'app chiusa."
+          [label]="t('avvisi.settings.ringWatch')"
+          [description]="t('avvisi.settings.ringWatchDescription')"
           [checked]="ringWatch()"
           (toggled)="setRingWatch($event)"
         ></app-switch-row>
-        <p class="hint">Gli avvisi della batteria dell'anello sono in Impostazioni › Anello.</p>
+        <p class="hint">{{ t('avvisi.settings.batteryHint') }}</p>
       </section>
     }
   `,
@@ -417,6 +418,7 @@ export class AlertsSettingsComponent {
   private readonly alerts = inject(AlertsService);
   private readonly phone = inject(SettingsService);
   protected readonly push = inject(PushService);
+  protected readonly t = t;
   protected readonly pushState = computed(() =>
     pushText(this.push.enabled(), this.push.status(), this.push.problem()),
   );
@@ -428,10 +430,10 @@ export class AlertsSettingsComponent {
   protected readonly error = signal<string | null>(null);
   protected readonly loading = signal(true);
   protected readonly ringWatch = computed(() => this.phone.settings().background.ringWatch);
-  protected readonly sensitivityOptions = SENSITIVITY_OPTIONS;
-  protected readonly deliveryOptions = DELIVERY_OPTIONS;
-  protected readonly lockOptions = LOCK_OPTIONS;
-  protected readonly levelOptions = LEVEL_OPTIONS;
+  protected readonly sensitivityOptions = computed(sensitivityOptions);
+  protected readonly deliveryOptions = computed(deliveryOptions);
+  protected readonly lockOptions = computed(lockOptions);
+  protected readonly levelOptions = computed(levelOptions);
   protected readonly customDays = CUSTOM_DAYS;
   protected readonly isAverage = isAverageComparison;
   protected readonly saving = signal(false);
@@ -489,9 +491,7 @@ export class AlertsSettingsComponent {
   }
 
   protected describe(rule: AlertRule): string {
-    return rule.usesAverage
-      ? `${rule.description} Confronta con la tua media: parte dall'ottava notte.`
-      : rule.description;
+    return rule.usesAverage ? `${rule.description} ${t('avvisi.settings.usesAverage')}` : rule.description;
   }
 
   protected range_(min: number, max: number): number[] {
@@ -507,10 +507,12 @@ export class AlertsSettingsComponent {
   }
 
   protected saveThreshold(rule: AlertRule, field: HTMLInputElement): void {
-    const t = rule.params.threshold;
+    const range = rule.params.threshold;
     const value = Number(field.value.replace(',', '.'));
-    if (!t || !Number.isFinite(value) || value < t.min || value > t.max) {
-      this.error.set(t ? `La soglia va da ${t.min} a ${t.max} ${t.unit}.` : null);
+    if (!range || !Number.isFinite(value) || value < range.min || value > range.max) {
+      this.error.set(
+        range ? t('avvisi.settings.thresholdRange', { min: range.min, max: range.max, unit: range.unit }) : null,
+      );
       field.value = String(rule.threshold ?? '');
       return;
     }
@@ -518,26 +520,30 @@ export class AlertsSettingsComponent {
   }
 
   protected describeCustom(rule: CustomRule): string {
-    const level = rule.level === 'alto' ? 'Livello alto' : 'Livello attenzione';
-    return `${level}. ${DELIVERY_LABELS[rule.delivery]}.`;
+    const level = t(rule.level === 'alto' ? 'avvisi.settings.customLevelHigh' : 'avvisi.settings.customLevelCaution');
+    return t('avvisi.settings.customSummary', { level, delivery: deliveryLabel(rule.delivery) });
   }
 
   protected removeLabel(rule: CustomRule): string {
-    return `Togli l'avviso: ${rule.name}`;
+    return t('avvisi.settings.removeLabel', { name: rule.name });
   }
 
   protected comparisonOptions(metric: CustomMetric): { code: CustomComparison; label: string }[] {
-    return comparisonsOf(metric).map((code) => ({ code, label: COMPARISON_LABELS[code] }));
+    return comparisonsOf(metric).map((code) => ({ code, label: comparisonLabel(code) }));
   }
 
   protected amountLabel(metric: CustomMetric, comparison: CustomComparison): string {
-    return isAverageComparison(comparison) ? 'Scostamenti dalla tua media' : metric.unit ? `Valore, ${metric.unit}` : 'Valore';
+    return isAverageComparison(comparison)
+      ? t('avvisi.settings.deviations')
+      : metric.unit
+        ? t('avvisi.settings.valueUnit', { unit: metric.unit })
+        : t('avvisi.settings.value');
   }
 
   protected rangeHint(metric: CustomMetric, comparison: CustomComparison): string {
     const r = amountRange(metric, comparison);
     return r
-      ? `Il valore va da ${italianNumber(r.min)} a ${italianNumber(r.max)}, a passi di ${italianNumber(r.step)}.`
+      ? t('avvisi.settings.valueRange', { min: ruleNumber(r.min), max: ruleNumber(r.max), step: ruleNumber(r.step) })
       : '';
   }
 
@@ -605,7 +611,7 @@ export class AlertsSettingsComponent {
   }
 
   private report(ok: boolean): void {
-    this.error.set(ok ? null : 'Non salvato: il server di casa non risponde o ha rifiutato il valore.');
+    this.error.set(ok ? null : t('avvisi.settings.notSaved'));
   }
 
   protected setRingWatch(on: boolean): void {

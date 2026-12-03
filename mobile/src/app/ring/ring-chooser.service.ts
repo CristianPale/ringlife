@@ -1,5 +1,6 @@
 import { Injectable, NgZone, inject, signal } from '@angular/core';
 import { CHOOSE_TIMEOUT_MS, RingCandidate } from './ble/capacitor-ring-link';
+import { t } from '../i18n/i18n';
 
 /** Cosa chiedere: gli anelli sentiti (dal segnale più forte) e se l'anello salvato manca. */
 export interface RingChoice {
@@ -10,12 +11,12 @@ export interface RingChoice {
 /** La forza del segnale a parole: il proprio anello, vicino al telefono, ha di solito il segnale più forte. */
 export function signalText(rssi: number | null): string {
   if (rssi === null) {
-    return 'segnale sconosciuto';
+    return t('ring.signal.unknown');
   }
   if (rssi >= -60) {
-    return 'segnale forte';
+    return t('ring.signal.strong');
   }
-  return rssi >= -75 ? 'segnale medio' : 'segnale debole';
+  return rssi >= -75 ? t('ring.signal.medium') : t('ring.signal.weak');
 }
 
 /**

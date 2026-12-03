@@ -1,5 +1,6 @@
 import { HIGH_STRESS, STRESS_WEIGHTS, hoursWithData, sharePercent, verdictFor } from './stress.model';
 import { STRESS_SAMPLE } from './stress.sample';
+import { setLanguage } from '../i18n/language';
 
 describe('stress model', () => {
   it('has weights that add up to one and match the server', () => {
@@ -40,5 +41,27 @@ describe('stress model', () => {
     expect(Math.round(total)).toBe(STRESS_SAMPLE.value);
     expect(STRESS_SAMPLE.history.at(-1)).toBe(74);
     expect(STRESS_SAMPLE.history).toHaveLength(90);
+  });
+
+  describe('in English', () => {
+    beforeEach(() => setLanguage('en'));
+    afterEach(() => setLanguage('it'));
+
+    it('describes the day without medical advice', () => {
+      expect(verdictFor(90).title).toBe('A calm day');
+      expect(verdictFor(75).title).toBe('A normal day');
+      expect(verdictFor(60).title).toBe('A tense day');
+      for (const score of [20, 75, 95]) {
+        expect(`${verdictFor(score).title} ${verdictFor(score).detail}`.toLowerCase()).not.toMatch(/medic|diagnos|drug|therap/);
+      }
+    });
+
+    it('translates the sample signals', () => {
+      const [load, evening] = STRESS_SAMPLE.signals;
+      expect(load.label).toBe('Time in high stress');
+      expect(load.valueText).toBe('10% of the time');
+      expect(evening.valueText).toBe('day 42 · evening 38');
+      expect(evening.baselineText).toBe('Lower in the evening is better');
+    });
   });
 });

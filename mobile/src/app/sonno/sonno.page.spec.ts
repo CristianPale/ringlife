@@ -1,3 +1,4 @@
+import { setLanguage } from '../i18n/language';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -6,7 +7,7 @@ import { RESPIRO_DATA } from './respiro.data';
 import { RespiroData } from './respiro.sample';
 import { SONNO_DATA } from './sonno.data';
 import { SonnoPage } from './sonno.page';
-import { SONNO_SAMPLE } from './sonno.sample';
+import { sonnoSample } from './sonno.sample';
 import { DayView } from '../api/api.model';
 import { DaysService } from '../api/days.service';
 
@@ -118,7 +119,7 @@ describe('SonnoPage', () => {
   });
 
   it('without two weekend nights explains the missing gap in words, not as a value', async () => {
-    const data = { ...SONNO_SAMPLE, regularity: { ...SONNO_SAMPLE.regularity, weekendGapMin: null } };
+    const data = { ...sonnoSample(), regularity: { ...sonnoSample().regularity, weekendGapMin: null } };
     await TestBed.configureTestingModule({
       imports: [SonnoPage],
       providers: [{ provide: SONNO_DATA, useValue: signal(data) }],
@@ -135,7 +136,7 @@ describe('SonnoPage', () => {
     const root = await render();
     expect(root.querySelectorAll('.reg-facts li')[1].querySelector('strong')?.textContent).toBe('circa 77 min');
     TestBed.resetTestingModule();
-    const data = { ...SONNO_SAMPLE, regularity: { ...SONNO_SAMPLE.regularity, weekendGapMin: 0 } };
+    const data = { ...sonnoSample(), regularity: { ...sonnoSample().regularity, weekendGapMin: 0 } };
     await TestBed.configureTestingModule({
       imports: [SonnoPage],
       providers: [provideRouter([]), { provide: SONNO_DATA, useValue: signal(data) }],
@@ -220,7 +221,7 @@ describe('SonnoPage', () => {
   it('does not call real data examples', async () => {
     await TestBed.configureTestingModule({
       imports: [SonnoPage],
-      providers: [{ provide: SONNO_DATA, useValue: signal({ ...SONNO_SAMPLE, source: 'server' as const }) }],
+      providers: [{ provide: SONNO_DATA, useValue: signal({ ...sonnoSample(), source: 'server' as const }) }],
     }).compileComponents();
     const fixture = TestBed.createComponent(SonnoPage);
     fixture.detectChanges();
@@ -280,5 +281,48 @@ describe('SonnoPage', () => {
       const { root } = await renderDays('2026-10-01');
       expect(root.querySelector('.number')?.textContent).toBe('80');
     });
+  });
+});
+
+describe('SonnoPage in English', () => {
+  beforeEach(() => TestBed.configureTestingModule({ providers: [provideRouter([])] }));
+  afterEach(() => setLanguage('it'));
+
+  async function create() {
+    await TestBed.configureTestingModule({ imports: [SonnoPage] }).compileComponents();
+    const fixture = TestBed.createComponent(SonnoPage);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('writes the night, the sentence, the score and the disclaimer in English', async () => {
+    setLanguage('en');
+    const root = (await create()).nativeElement as HTMLElement;
+    expect(root.querySelector('.date')?.textContent).toBe('Night from Monday to Tuesday');
+    expect(root.querySelector('h1.lead')?.textContent).toBe(
+      '5h 52m of sleep, from 23:40 to 06:17. Your deep sleep is below your usual.',
+    );
+    expect(root.querySelector('.hero-title')?.textContent).toBe('Sleep index, out of 100');
+    expect(root.querySelector('.verdict')?.textContent).toBe('You slept 2h 08m less than your goal of 8h 00m.');
+    expect(root.querySelector('.sample-note')?.textContent).toContain('Sample data');
+    expect(root.querySelector('app-hypnogram svg')?.getAttribute('aria-label')).toContain('Sleep stages from 23:40 to 06:17');
+    expect(root.querySelector('app-hypnogram .row-label')?.textContent).toBe('Awake');
+    expect(root.querySelector('.reg-facts li strong')?.textContent).toContain('about');
+    expect(root.querySelector('.disclaimer')?.textContent).toBe(
+      'RingLife is not a medical device. Estimates and suggestions are not diagnoses.',
+    );
+  });
+
+  it('follows a language change while open', async () => {
+    const fixture = await create();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('#debito')?.textContent).toContain('Debito di sonno');
+    setLanguage('en');
+    fixture.detectChanges();
+    expect(root.querySelector('#debito')?.textContent).toContain('Sleep debt');
+    expect(Array.from(root.querySelectorAll('.formula li span:first-child')).map((s) => s.textContent)[0]).toBe(
+      'Duration compared with your goal',
+    );
+    expect(root.querySelector('.breath-title')?.textContent).toBeTruthy();
   });
 });

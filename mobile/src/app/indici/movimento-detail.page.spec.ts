@@ -8,6 +8,7 @@ import { InMemorySettingsRepository } from '../settings/testing';
 import { MOVIMENTO_DATA } from './movimento.data';
 import { MOVIMENTO_SAMPLE } from './movimento.sample';
 import { MovimentoDetailPage } from './movimento-detail.page';
+import { setLanguage } from '../i18n/language';
 
 describe('MovimentoDetailPage', () => {
   async function render(setup?: (settings: SettingsService) => Promise<void>) {
@@ -112,5 +113,42 @@ describe('MovimentoDetailPage', () => {
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('.hero .number')?.textContent).toBe('4.321');
     expect(root.querySelector('.sample-note')).toBeNull();
+  });
+
+  describe('in English', () => {
+    beforeEach(() => setLanguage('en'));
+    afterEach(() => setLanguage('it'));
+
+    it('shows today, yesterday and the trend in English', async () => {
+      const root = await render();
+      expect(root.querySelector('ion-title')?.textContent).toBe('Movement');
+      expect(root.querySelector('.hero .eyebrow')?.textContent).toBe('Today · in progress');
+      expect(root.querySelector('.hero .number')?.textContent).toBe('1,240');
+      expect(root.querySelector('.hero .of')?.textContent).toBe('steps of 8,000');
+      expect(root.querySelector('#ieri')?.textContent).toContain('Yesterday');
+      expect(root.querySelector('section[aria-labelledby="ieri"] .of')?.textContent).toBe('out of 100');
+      expect(root.querySelector('#ore')?.textContent).toBe('Hour by hour, yesterday');
+      const rows = Array.from(root.querySelectorAll('.signals .signal')).map((r) => r.textContent ?? '');
+      expect(rows[0]).toContain('Steps');
+      expect(rows[2]).toContain('Minutes with your heart rate in the moderate or high zone');
+      expect(root.querySelector('.stretches')?.textContent).toContain('Long breaks without movement:');
+      expect(root.querySelector('section[aria-labelledby="andamento"] .state')?.textContent).toMatch(/Within the band|Outside the band/);
+      expect(root.querySelector('section[aria-labelledby="calorie"]')?.textContent).toContain('year of birth, height and weight');
+      expect(root.querySelector('.link')?.textContent).toBe('Open Settings › Profile');
+      expect(root.querySelector('.disclaimer')?.textContent).toContain('not a medical device');
+    });
+
+    it('splits the calories into three parts, always as an estimate', async () => {
+      // Saving the settings applies the saved language choice (System, an Italian phone in the tests): English after it.
+      const root = await render(async (settings) => {
+        await settings.updateProfile({ sex: 'male', birthYear: 1985, heightCm: 178, weightKg: 75 });
+        setLanguage('en');
+      });
+      expect(root.querySelector('.kcal strong')?.textContent).toMatch(/^[12],\d\d\d$/);
+      const parts = Array.from(root.querySelectorAll('.parts li')).map((li) => li.textContent ?? '');
+      expect(parts[0]).toContain('Resting metabolism');
+      expect(parts[2]).toContain('About 10% on top of everything else.');
+      expect(root.querySelector('section[aria-labelledby="calorie"]')?.textContent).toContain('It is an estimate, not a measurement.');
+    });
   });
 });

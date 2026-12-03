@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { describeApiError } from '../api/api-error';
 import { RingSyncService } from './ring-sync.service';
+import { t } from '../i18n/i18n';
 
 /**
  * Dice perché una sincronizzazione non è andata a buon fine, con una finestra (`SyncAlertComponent`) e «Riprova».
@@ -22,11 +23,11 @@ export class SyncAlertService {
     }
     const upload = this.ring.uploadError();
     if (upload) {
-      problems.push(`Invio al server: ${describeApiError(upload.kind)}`);
+      problems.push(t('ring.syncAlert.upload', { error: describeApiError(upload.kind) }));
     }
     const settings = this.ring.settingsError();
     if (settings) {
-      problems.push(`Misure non scritte sull'anello: ${settings}`);
+      problems.push(t('ring.syncAlert.settings', { error: settings }));
     }
     this.problems.set(problems.length > 0 ? problems : null);
   }

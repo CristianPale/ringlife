@@ -5,6 +5,7 @@ import { LiveSession, describeRingError } from '../ring/ring-source';
 import { SettingsService } from '../settings/settings.service';
 import { SessionHistoryService, TrainingExtras } from './session-history.service';
 import { LiveSample, SessionMode } from './session.model';
+import { t } from '../i18n/i18n';
 import {
   Activity,
   HeartRateRecovery,
@@ -69,7 +70,7 @@ export class LiveSessionService {
       return;
     }
     if (this.sync.busy()) {
-      this.fail("Sto sincronizzando l'anello: riprova tra qualche secondo.");
+      this.fail(t('session.error.syncing'));
       return;
     }
     this.mode = mode;

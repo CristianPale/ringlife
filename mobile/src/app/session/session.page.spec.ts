@@ -6,6 +6,7 @@ import { RingSyncService } from '../ring/ring-sync.service';
 import { SettingsService } from '../settings/settings.service';
 import { LiveSessionService } from './live-session.service';
 import { SessionPage } from './session.page';
+import { setLanguage } from '../i18n/language';
 
 describe('SessionPage', () => {
   async function render(mode: string, birthYear: number | null = null) {
@@ -93,5 +94,31 @@ describe('SessionPage', () => {
     expect(root.textContent).toContain('Riepilogo');
     expect(root.textContent).toContain('Corsa');
     expect(root.textContent).toContain('Recupero del battito non misurato.');
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('writes the workout page in English', async () => {
+      setLanguage('en');
+      const { root } = await render('allenamento');
+      expect(root.querySelector('h1')?.textContent).toContain('Workout');
+      expect(Array.from(root.querySelectorAll('app-chip-group button')).map((b) => b.textContent?.trim())).toEqual([
+        'Walking',
+        'Running',
+        'Cycling',
+        'Gym',
+        'Other',
+      ]);
+      expect(root.textContent).toContain('Heart rate zones need your year of birth');
+      expect(root.textContent).toContain('RingLife is not a medical device');
+    });
+
+    it('writes the breathing page in English', async () => {
+      setLanguage('en');
+      const { root } = await render('respirazione');
+      expect(root.querySelector('h1')?.textContent).toContain('Guided breathing');
+      expect(root.textContent).toContain('4 seconds in, 6 out');
+    });
   });
 });

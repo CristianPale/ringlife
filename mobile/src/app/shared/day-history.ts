@@ -1,4 +1,5 @@
 import { DayView } from '../api/api.model';
+import { dateFormat, t } from '../i18n/i18n';
 
 /**
  * Tornare ai giorni passati nei dettagli (Sonno, Recupero, Stress, Movimento). Le funzioni `…FromServer` prendono
@@ -23,7 +24,7 @@ export function chosenDay(requested: string | null | undefined, available: reado
   return requested === available[available.length - 1] ? null : requested;
 }
 
-const WEEKDAY_DAY = new Intl.DateTimeFormat('it-IT', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+const WEEKDAY_DAY: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' };
 const KEY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' });
 
 /** `2026-11-17` del calendario, senza fuso: a mezzogiorno UTC il giorno non cambia mai. */
@@ -36,20 +37,26 @@ export function shiftDay(day: string, by: number): string {
   return new Date(calendarDate(day).getTime() + by * 86_400_000).toISOString().slice(0, 10);
 }
 
-/** «oggi», «ieri» o «lunedì 17 novembre», rispetto all'ora di Roma di `now`. */
-export function dayName(day: string, now: Date): string {
+/** `today`, `yesterday` or `null` for an older (or later) day, from the Rome time of `now`. Compare this, not the words. */
+export function relativeDay(day: string, now: Date): 'today' | 'yesterday' | null {
   const today = KEY.format(now);
   if (day === today) {
-    return 'oggi';
+    return 'today';
   }
-  if (day === shiftDay(today, -1)) {
-    return 'ieri';
+  return day === shiftDay(today, -1) ? 'yesterday' : null;
+}
+
+/** «oggi», «ieri» o «lunedì 17 novembre», rispetto all'ora di Roma di `now`. */
+export function dayName(day: string, now: Date): string {
+  const near = relativeDay(day, now);
+  if (near !== null) {
+    return t(near === 'today' ? 'shared.day.today' : 'shared.day.yesterday');
   }
-  return WEEKDAY_DAY.format(calendarDate(day));
+  return dateFormat(WEEKDAY_DAY).format(calendarDate(day));
 }
 
 /** «Notte da domenica a lunedì»: la notte che finisce la mattina di `day` (il sonno appartiene al giorno del risveglio). */
 export function nightName(day: string): string {
-  const weekday = new Intl.DateTimeFormat('it-IT', { weekday: 'long', timeZone: 'UTC' });
-  return `Notte da ${weekday.format(calendarDate(shiftDay(day, -1)))} a ${weekday.format(calendarDate(day))}`;
+  const weekday = dateFormat({ weekday: 'long', timeZone: 'UTC' });
+  return t('shared.night', { from: weekday.format(calendarDate(shiftDay(day, -1))), to: weekday.format(calendarDate(day)) });
 }

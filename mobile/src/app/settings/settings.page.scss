@@ -224,3 +224,9 @@ input[type='url'] {
   color: var(--rl-text-2);
   font-size: 14px;
 }
+
+/* Lingua, in fondo all'elenco: la riga si sceglie senza aprire una pagina (ADR 0054). */
+.language h2 {
+  margin-bottom: 4px;
+  font-weight: 400;
+}

@@ -3,6 +3,7 @@ import { MeasureKind } from '../ring/measure.model';
 import { measureText } from './measure-info';
 import { RingSyncService } from '../ring/ring-sync.service';
 import { timeText } from '../temperatura/temperatura.model';
+import { t } from '../i18n/i18n';
 
 /**
  * Il pulsante di una misura a comando (docs/adr/0039): fa misurare l'anello, conta i secondi mentre misura e poi dice
@@ -48,7 +49,8 @@ import { timeText } from '../temperatura/temperatura.model';
 })
 export class MeasureControlComponent {
   readonly kind = input.required<MeasureKind>();
-  readonly label = input('Misura ora');
+  /** `null`: «Misura ora» in the current language. */
+  readonly label = input<string | null>(null);
 
   protected readonly ringSync = inject(RingSyncService);
   protected readonly outcome = signal<string | null>(null);
@@ -58,9 +60,9 @@ export class MeasureControlComponent {
 
   protected readonly text = computed(() => {
     if (this.ringSync.measuring() === this.kind()) {
-      return `Misuro… ${this.elapsed()} s`;
+      return t('misura.control.measuring', { seconds: this.elapsed() });
     }
-    return this.ringSync.syncing() ? "Leggo l'anello…" : this.label();
+    return this.ringSync.syncing() ? t('misura.control.reading') : (this.label() ?? t('misura.control.measureNow'));
   });
 
   constructor() {
@@ -75,7 +77,9 @@ export class MeasureControlComponent {
     this.ticker = setInterval(() => this.elapsed.set(Math.floor((Date.now() - started) / 1000)), 1000);
     try {
       const result = await this.ringSync.measure(this.kind());
-      this.outcome.set(result.ok ? `Misurata alle ${timeText(result.ts)}: ${measureText(result.kind, result.value)}.` : result.message);
+      this.outcome.set(
+        result.ok ? t('misura.control.result', { time: timeText(result.ts), value: measureText(result.kind, result.value) }) : result.message,
+      );
     } finally {
       clearInterval(this.ticker);
     }

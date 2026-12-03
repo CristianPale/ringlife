@@ -14,6 +14,7 @@ import { SettingsService } from '../settings/settings.service';
 import { InMemorySettingsRepository } from '../settings/testing';
 import { BluetoothAccess, BluetoothState } from '../ring/ble/bluetooth-access';
 import { OnboardingPage } from './onboarding.page';
+import { setLanguage } from '../i18n/language';
 
 describe('OnboardingPage', () => {
   async function render() {
@@ -132,5 +133,45 @@ describe('OnboardingPage', () => {
     button('Indietro').click();
     await settle();
     expect(root.querySelector('h1')?.textContent).toBe('Benvenuto');
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('walks the first steps in English, with the medical notice', async () => {
+      const { root, ring, button, settle } = await render();
+      // After render: SettingsService.init() applies the saved choice, «Sistema» (Italian in tests).
+      setLanguage('en');
+      await settle();
+      expect(root.querySelector('h1')?.textContent).toBe('Welcome');
+      expect(root.textContent).toContain('RingLife is not a medical device.');
+      expect(root.querySelector('.progress')?.textContent).toBe('Step 1 of 8');
+      button('Start').click();
+      await settle();
+      expect(root.querySelector('h1')?.textContent).toBe('Your server');
+      expect(root.textContent).toContain('Pairing secret');
+      expect(root.textContent).toContain('Connect the phone to the server to continue.');
+      await TestBed.inject(CredentialsService).savePaired({ deviceId: 'dev-1', token: 'tok-1' });
+      await settle();
+      button('Continue').click();
+      await settle();
+      button('Allow Bluetooth').click();
+      await settle();
+      expect(root.querySelector('.ok')?.textContent).toBe('Permission given and Bluetooth on.');
+      button('Continue').click();
+      await settle();
+      ring.batteryPercent = 71;
+      button('Find the ring').click();
+      await settle();
+      expect(root.querySelector('.ok')?.textContent).toBe('Ring found. Battery 71%.');
+    });
+
+    it('switches language live on the current step', async () => {
+      const { root, settle } = await render();
+      expect(root.querySelector('h1')?.textContent).toBe('Benvenuto');
+      setLanguage('en');
+      await settle();
+      expect(root.querySelector('h1')?.textContent).toBe('Welcome');
+    });
   });
 });

@@ -2,7 +2,8 @@ package com.ringlife.backend.plugin;
 
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
+
+import com.ringlife.backend.i18n.Texts;
 
 /**
  * I dati del riepilogo delle cefalee (ADR 0015) e del report per il medico (ADR 0019). Un solo calcolo
@@ -33,34 +34,56 @@ public final class MigraineReport {
             String medicationHelp,
             List<String> causes) {}
 
-    /** Una condizione scattata nei giorni con cefalea molto piu' spesso che negli altri: numeri assoluti, mai una percentuale sola. */
+    /**
+     * Una condizione scattata nei giorni con cefalea molto piu' spesso che negli altri: numeri assoluti, mai una percentuale
+     * sola. `label` is in the language of the context that computed it.
+     */
     public record Recurrence(String label, int headacheTriggered, int headacheEvaluated, int otherTriggered, int otherEvaluated) {
         public String describe() {
-            return headacheTriggered + " su " + headacheEvaluated + " contro " + otherTriggered + " su " + otherEvaluated;
+            return describe(Texts.IT);
+        }
+
+        /** «3 su 5 contro 2 su 20» / «3 of 5 against 2 of 20». */
+        public String describe(Texts texts) {
+            return texts.get("migraine.recurrence", headacheTriggered, headacheEvaluated, otherTriggered, otherEvaluated);
         }
     }
 
-    private static final Map<String, String> SYMPTOMS =
-            Map.of("photophobia", "fotofobia", "nausea", "nausea", "phonophobia", "fonofobia", "aura", "aura", "other", "altro");
-    private static final Map<String, String> LOCATIONS =
-            Map.of("left", "sinistra", "right", "destra", "both", "entrambi i lati", "nape", "nuca");
-    private static final Map<String, String> HELP = Map.of("a_lot", "molto", "a_little", "poco", "not_at_all", "per niente");
-    private static final Map<String, String> CAUSES = Map.of(
-            "little_sleep", "poco sonno", "stress", "stress", "skipped_meal", "pasto saltato", "weather", "meteo", "screens", "schermi", "other", "altro");
-
     public static String symptom(String code) {
-        return SYMPTOMS.getOrDefault(code, code);
+        return symptom(code, Texts.IT);
     }
 
     public static String location(String code) {
-        return LOCATIONS.getOrDefault(code, code);
+        return location(code, Texts.IT);
     }
 
     public static String help(String code) {
-        return HELP.getOrDefault(code, code);
+        return help(code, Texts.IT);
     }
 
     public static String cause(String code) {
-        return CAUSES.getOrDefault(code, code);
+        return cause(code, Texts.IT);
+    }
+
+    /** The diary code in words, in the language of `texts`; an unknown code as it is. */
+    public static String symptom(String code, Texts texts) {
+        return word("diary.symptom.", code, texts);
+    }
+
+    public static String location(String code, Texts texts) {
+        return word("diary.location.", code, texts);
+    }
+
+    public static String help(String code, Texts texts) {
+        return word("diary.help.", code, texts);
+    }
+
+    public static String cause(String code, Texts texts) {
+        return word("diary.cause.", code, texts);
+    }
+
+    private static String word(String prefix, String code, Texts texts) {
+        String text = code == null ? null : texts.getOrNull(prefix + code);
+        return text != null ? text : code;
     }
 }

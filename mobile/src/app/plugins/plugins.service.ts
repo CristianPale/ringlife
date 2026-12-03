@@ -7,7 +7,10 @@ import { PLUGIN_IDS, PluginId } from '../settings/settings.model';
 import { SettingsService } from '../settings/settings.service';
 import { DayRange } from '../livella/giro';
 import { caffeineWindowOf } from './caffeine-window';
+import { ENERGY_PLUGIN_ID, energyCurveOf } from './energy-curve';
+import { romeDay } from '../temperatura/temperatura.model';
 import {
+  CurveCard,
   PluginCadence,
   PluginCard,
   PluginHeadline,
@@ -55,6 +58,8 @@ export class PluginsService {
   private readonly store = inject<KeyValueStore>(PLAIN_STORE, { optional: true });
 
   readonly views = signal<readonly PluginView[]>([]);
+  /** Quando sono arrivati dal server i plugin che si vedono (ms), `null` se non sono mai arrivati. */
+  readonly fetchedAt = signal<number | null>(null);
   /** Plugin per cui si sta già mandando la configurazione allineata: evita di mandarla due volte. */
   private readonly aligning = new Set<string>();
 
@@ -92,8 +97,13 @@ export class PluginsService {
       .filter((group) => group.cards.length > 0 || group.insights.length > 0),
   );
 
-  /** I plugin di ogni giorno: una riga ciascuno in «Per oggi». */
-  readonly dailyGroups = computed(() => this.groups().filter((group) => group.cadence === 'daily'));
+  /**
+   * I plugin di ogni giorno: una riga ciascuno in «Per oggi». L'Energia prevista non c'è: la sua riga sta sotto il giro
+   * (docs/adr/0052).
+   */
+  readonly dailyGroups = computed(() =>
+    this.groups().filter((group) => group.cadence === 'daily' && group.id !== ENERGY_PLUGIN_ID),
+  );
   /** I plugin che cambiano a settimana: «Le tue settimane» in Andamento. */
   readonly weeklyGroups = computed(() => this.groups().filter((group) => group.cadence === 'weekly'));
 
@@ -103,6 +113,19 @@ export class PluginsService {
     return view && view.enabled && this.localEnabled('caffeine-window') ? caffeineWindowOf(view) : null;
   });
 
+  /**
+   * La curva dell'energia di oggi (docs/adr/0052), solo con il plugin acceso qui e sul server e solo se i plugin sono
+   * stati scaricati il giorno `todayKey` (AAAA-MM-GG, Roma): la curva di ieri non vale per oggi.
+   */
+  energyCurve(todayKey: string): CurveCard | null {
+    const fetchedAt = this.fetchedAt();
+    if (fetchedAt === null || romeDay(fetchedAt) !== todayKey || !this.localEnabled(ENERGY_PLUGIN_ID)) {
+      return null;
+    }
+    const view = this.views().find((v) => v.manifest.id === ENERGY_PLUGIN_ID);
+    return view && view.enabled ? energyCurveOf(view) : null;
+  }
+
   /** Carica gli ultimi plugin salvati, se sono di questo dispositivo (docs/adr/0043). Non lancia. */
   async init(): Promise<void> {
     try {
@@ -111,6 +134,7 @@ export class PluginsService {
       const paired = this.credentials.paired();
       if (cache && paired && cache.deviceId === paired.deviceId && Array.isArray(cache.views)) {
         this.views.set(cache.views);
+        this.fetchedAt.set(typeof cache.fetchedAt === 'number' ? cache.fetchedAt : null);
       }
     } catch {
       // Una cache illeggibile vale come assente.
@@ -132,6 +156,7 @@ export class PluginsService {
         }
       }
       this.views.set(views);
+      this.fetchedAt.set(Date.now());
       await this.save();
     } catch {
       // Si continua a mostrare quello che c'è.

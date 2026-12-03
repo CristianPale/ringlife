@@ -1,5 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import { WeekMinutes } from './training';
+import { t } from '../i18n/i18n';
 
 /**
  * I minuti di allenamento per settimana (docs/adr/0042): una colonna per settimana, l'ultima è questa. Il numero è
@@ -49,20 +50,19 @@ import { WeekMinutes } from './training';
     }
   `,
   template: `
-    <ol [style.--weeks]="weeks().length" aria-label="Minuti di allenamento per settimana">
+    <ol [style.--weeks]="weeks().length" [attr.aria-label]="t('session.week.listLabel')">
       @for (week of weeks(); track week.label; let last = $last) {
         <li
           [class.current]="last"
           [attr.aria-label]="
-            (last ? 'Questa settimana' : 'Settimana del ' + week.label) +
-            ': ' +
-            week.minutes +
-            ' minuti'
+            last
+              ? t('session.week.current', { minutes: week.minutes })
+              : t('session.week.of', { label: week.label, minutes: week.minutes })
           "
         >
           <span class="value" aria-hidden="true">{{ week.minutes }}</span>
           <span class="bar" aria-hidden="true" [style.height.px]="height(week.minutes)"></span>
-          <span class="label" aria-hidden="true">{{ last ? 'ora' : week.label }}</span>
+          <span class="label" aria-hidden="true">{{ last ? t('session.week.now') : week.label }}</span>
         </li>
       }
     </ol>
@@ -70,6 +70,7 @@ import { WeekMinutes } from './training';
 })
 export class WeekMinutesComponent {
   readonly weeks = input.required<readonly WeekMinutes[]>();
+  protected readonly t = t;
 
   private readonly max = computed(() => Math.max(30, ...this.weeks().map((w) => w.minutes)));
 

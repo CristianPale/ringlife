@@ -1,14 +1,12 @@
 package com.ringlife.backend.alert;
 
-import static com.ringlife.backend.alert.AlertText.decimal;
-import static com.ringlife.backend.alert.AlertText.thousands;
-
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 
 import com.ringlife.backend.compute.Features;
 import com.ringlife.backend.compute.History.DayResults;
+import com.ringlife.backend.i18n.Texts;
 
 /**
  * Your own alert rules (ADR 0046): the measures a rule can watch, the comparisons, the allowed values and the name the
@@ -53,15 +51,18 @@ final class CustomCatalog {
     }
 
     /**
-     * A measure. `unit` is null when the value has no unit to show. `night` measures belong to the night that ends on
-     * the day (evaluated only when that night is over, `FinishedNights`), the others to a whole day (evaluated only on
-     * finished days, never today). `average`: it can be compared with your average. `value`: the range of a value
-     * comparison, or null when only your average makes sense. `unitSuffix` follows the amount in the rule name;
-     * `valueText` says the value of a day in the event body, `differenceText` its difference from your median.
+     * A measure. `unit` is a unit code (`bpm`, `ms`, `h`, `points`, `steps`, texts `unit.*`), null when the value has no
+     * unit to show. `night` measures belong to the night that ends on the day (evaluated only when that night is over,
+     * `FinishedNights`), the others to a whole day (evaluated only on finished days, never today). `average`: it can be
+     * compared with your average. `value`: the range of a value comparison, or null when only your average makes sense.
+     * `decimals`: of the amounts and values in the texts; -1 writes them with thousands separators (steps).
+     *
+     * <p>Texts (ADR 0054), in `custom.metric.<id>.*`: `name`; `suffix`, after the amount in the rule name (may be empty);
+     * `value`, the value of a day in the event body; `difference`, its difference from your median (only the measures
+     * with an average).
      */
     record Metric(
             String id,
-            String name,
             String unit,
             boolean night,
             boolean average,
@@ -69,10 +70,35 @@ final class CustomCatalog {
             String route,
             Function<DayResults, Double> reader,
             String feature,
-            String unitSuffix,
-            Function<Double, String> amountText,
-            Function<Double, String> valueText,
-            Function<Double, String> differenceText) {
+            int decimals) {
+
+        String name(Texts t) {
+            return t.get("custom.metric." + id + ".name");
+        }
+
+        /** The unit for the app, or null. */
+        String unit(Texts t) {
+            return unit == null ? null : t.get("unit." + unit);
+        }
+
+        /** «3.000», «6,5», «70»: an amount as the rule name and the body write it. */
+        String amountText(double amount, Texts t) {
+            return decimals < 0 ? t.thousands(amount) : t.decimal(amount, decimals);
+        }
+
+        /** The amount followed by the unit suffix of the rule name: «6,5 ore», «25 ms», «3.000». */
+        String amountWithSuffix(double amount, Texts t) {
+            String suffix = t.get("custom.metric." + id + ".suffix");
+            return amountText(amount, t) + (suffix.isEmpty() ? "" : " " + suffix);
+        }
+
+        String valueText(double value, Texts t) {
+            return t.get("custom.metric." + id + ".value", amountText(value, t));
+        }
+
+        String differenceText(double difference, Texts t) {
+            return t.get("custom.metric." + id + ".difference", t.signed(difference, Math.max(0, decimals)));
+        }
 
         /** The value of the day in the measure's unit, or null. */
         Double valueOf(DayResults results) {
@@ -99,43 +125,28 @@ final class CustomCatalog {
     private static final String STRESS_PAGE = "/indici/stress";
 
     static final List<Metric> METRICS = List.of(
-            new Metric("resting_hr", "Battito a riposo", "battiti al minuto", true, true, new ValueRange(30, 120, 1), RECOVERY_PAGE,
-                    r -> r.features().get(Features.RESTING_HR), Features.RESTING_HR, " battiti al minuto",
-                    a -> decimal(a, 0), v -> decimal(v, 0) + " battiti al minuto",
-                    d -> AlertText.signed(d, 0) + " battiti al minuto"),
-            new Metric("hrv", "Variabilità del battito (HRV)", "ms", true, true, new ValueRange(5, 200, 1), RECOVERY_PAGE,
-                    r -> r.features().get(Features.HRV_NIGHT), Features.HRV_NIGHT, " ms",
-                    a -> decimal(a, 0), v -> decimal(v, 0) + " millisecondi",
-                    d -> AlertText.signed(d, 0) + " millisecondi"),
-            new Metric("temperature", "Temperatura della notte", null, true, true, null, RECOVERY_PAGE,
-                    r -> r.features().get(Features.TEMP_NIGHT), Features.TEMP_NIGHT, "",
-                    a -> decimal(a, 1), v -> decimal(v, 1) + " °C",
-                    d -> AlertText.signed(d, 1) + " °C"),
-            new Metric("spo2", "Ossigeno della notte (SpO2)", null, true, true, null, SLEEP_PAGE,
-                    r -> r.features().get(Features.SPO2_MEDIAN), Features.SPO2_MEDIAN, "",
-                    a -> decimal(a, 1), v -> decimal(v, 1) + "%",
-                    d -> AlertText.signed(d, 1) + " punti percentuali"),
-            new Metric("sleep_hours", "Ore di sonno", "h", true, false, new ValueRange(2, 12, 0.5), SLEEP_PAGE,
-                    r -> r.features().get(Features.ASLEEP_MIN) == null ? null : r.features().get(Features.ASLEEP_MIN) / 60.0, null, "",
-                    a -> decimal(a, 1), v -> decimal(v, 1) + " ore di sonno", null),
-            new Metric("sleep_debt", "Debito di sonno", "h", true, false, new ValueRange(1, 20, 0.5), SLEEP_PAGE,
-                    r -> r.metrics().get("sleep_debt"), null, " ore",
-                    a -> decimal(a, 1), v -> decimal(v, 1) + " ore di debito di sonno", null),
-            new Metric("sleep_score", "Indice Sonno", "punti", true, false, new ValueRange(0, 100, 1), SLEEP_PAGE,
-                    r -> score(r, "sleep"), null, "",
-                    a -> decimal(a, 0), v -> decimal(v, 0) + " su 100", null),
-            new Metric("recovery_score", "Recupero", "punti", true, false, new ValueRange(0, 100, 1), RECOVERY_PAGE,
-                    r -> score(r, "recovery"), null, "",
-                    a -> decimal(a, 0), v -> decimal(v, 0) + " su 100", null),
-            new Metric("stress_score", "Stress", "punti", false, false, new ValueRange(0, 100, 1), STRESS_PAGE,
-                    r -> score(r, "stress"), null, "",
-                    a -> decimal(a, 0), v -> decimal(v, 0) + " su 100", null),
-            new Metric("movement_score", "Movimento", "punti", false, false, new ValueRange(0, 100, 1), MOVEMENT_PAGE,
-                    r -> score(r, "movement"), null, "",
-                    a -> decimal(a, 0), v -> decimal(v, 0) + " su 100", null),
-            new Metric("steps", "Passi", "passi", false, false, new ValueRange(500, 30000, 500), MOVEMENT_PAGE,
-                    r -> r.features().get(Features.STEPS), null, "",
-                    a -> thousands(a), v -> thousands(v) + " passi", null));
+            new Metric("resting_hr", "bpm", true, true, new ValueRange(30, 120, 1), RECOVERY_PAGE,
+                    r -> r.features().get(Features.RESTING_HR), Features.RESTING_HR, 0),
+            new Metric("hrv", "ms", true, true, new ValueRange(5, 200, 1), RECOVERY_PAGE,
+                    r -> r.features().get(Features.HRV_NIGHT), Features.HRV_NIGHT, 0),
+            new Metric("temperature", null, true, true, null, RECOVERY_PAGE,
+                    r -> r.features().get(Features.TEMP_NIGHT), Features.TEMP_NIGHT, 1),
+            new Metric("spo2", null, true, true, null, SLEEP_PAGE,
+                    r -> r.features().get(Features.SPO2_MEDIAN), Features.SPO2_MEDIAN, 1),
+            new Metric("sleep_hours", "h", true, false, new ValueRange(2, 12, 0.5), SLEEP_PAGE,
+                    r -> r.features().get(Features.ASLEEP_MIN) == null ? null : r.features().get(Features.ASLEEP_MIN) / 60.0, null, 1),
+            new Metric("sleep_debt", "h", true, false, new ValueRange(1, 20, 0.5), SLEEP_PAGE,
+                    r -> r.metrics().get("sleep_debt"), null, 1),
+            new Metric("sleep_score", "points", true, false, new ValueRange(0, 100, 1), SLEEP_PAGE,
+                    r -> score(r, "sleep"), null, 0),
+            new Metric("recovery_score", "points", true, false, new ValueRange(0, 100, 1), RECOVERY_PAGE,
+                    r -> score(r, "recovery"), null, 0),
+            new Metric("stress_score", "points", false, false, new ValueRange(0, 100, 1), STRESS_PAGE,
+                    r -> score(r, "stress"), null, 0),
+            new Metric("movement_score", "points", false, false, new ValueRange(0, 100, 1), MOVEMENT_PAGE,
+                    r -> score(r, "movement"), null, 0),
+            new Metric("steps", "steps", false, false, new ValueRange(500, 30000, 500), MOVEMENT_PAGE,
+                    r -> r.features().get(Features.STEPS), null, -1));
 
     static Optional<Metric> metric(String id) {
         return METRICS.stream().filter(m -> m.id().equals(id)).findFirst();
@@ -166,18 +177,20 @@ final class CustomCatalog {
      * fila» (night measures) or « per N giorni di fila» only when N is more than 1.
      */
     static String name(Rule rule) {
+        return name(rule, Texts.IT);
+    }
+
+    /** The name in the language of `t` («Steps below 3,000 for 3 days in a row»). */
+    static String name(Rule rule, Texts t) {
         Metric metric = metric(rule.metric()).orElseThrow();
-        StringBuilder name = new StringBuilder(metric.name()).append(upwards(rule.comparison()) ? " sopra " : " sotto ");
-        if (withAverage(rule.comparison())) {
-            name.append("la tua media di ").append(decimal(rule.amount(), 1))
-                    .append(rule.amount() == 1.0 ? " scostamento" : " scostamenti");
-        } else {
-            name.append(metric.amountText().apply(rule.amount())).append(metric.unitSuffix());
-        }
+        String amount = withAverage(rule.comparison())
+                ? t.get(rule.amount() == 1.0 ? "custom.name.average.one" : "custom.name.average.other", t.decimal(rule.amount(), 1))
+                : metric.amountWithSuffix(rule.amount(), t);
+        String name = t.get(upwards(rule.comparison()) ? "custom.name.above" : "custom.name.below", metric.name(t), amount);
         if (rule.days() > 1) {
-            name.append(" per ").append(rule.days()).append(metric.night() ? " notti di fila" : " giorni di fila");
+            name = t.get(metric.night() ? "custom.name.nights" : "custom.name.days", name, rule.days());
         }
-        return name.toString();
+        return name;
     }
 
     private static Double score(DayResults results, String kind) {

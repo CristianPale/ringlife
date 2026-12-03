@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { DayHrChartComponent } from './day-hr-chart.component';
+import { setLanguage } from '../i18n/language';
 
 describe('DayHrChartComponent', () => {
   function render(points: { min: number; bpm: number }[], resting: number | null = null) {
@@ -38,5 +39,22 @@ describe('DayHrChartComponent', () => {
     root.querySelector('svg')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
     fixture.detectChanges();
     expect(root.querySelector('text.label')?.textContent).toBe('01:00 · 70 battiti al minuto');
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('describes the day and the picked reading in English', () => {
+      setLanguage('en');
+      const fixture = render([{ min: 60, bpm: 70 }, { min: 65, bpm: 80 }], 54);
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelector('svg')?.getAttribute('aria-label')).toBe(
+        "Today's heart rate from 01:00 to 01:05: 70 to 80 beats per minute. Your resting heart rate at night is 54.",
+      );
+      fixture.componentInstance.select(1);
+      fixture.detectChanges();
+      expect(root.querySelector('text.label')?.textContent).toBe('01:05 · 80 beats per minute');
+      expect(render([]).nativeElement.querySelector('svg')?.getAttribute('aria-label')).toBe("Today's heart rate: no readings yet.");
+    });
   });
 });

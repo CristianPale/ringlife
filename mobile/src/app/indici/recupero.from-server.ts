@@ -2,6 +2,7 @@ import { DayView } from '../api/api.model';
 import { Direction, usualRange } from '../livella/livella';
 import { zoneForScore } from '../oggi/zone';
 import { GLOSSARY } from './glossary';
+import { formatDecimal, t } from '../i18n/i18n';
 import { Contributor, ContributorId, RecuperoData } from './recupero.model';
 
 interface ServerComponent {
@@ -16,9 +17,9 @@ function isContributorId(id: string): id is ContributorId {
   return (CONTRIBUTOR_IDS as readonly string[]).includes(id);
 }
 
-/** Numero con la virgola decimale e segno opzionale: «+0,3». */
+/** Numero con il separatore decimale della lingua e segno opzionale: «+0,3». */
 function decimal(value: number, signed = false): string {
-  const text = (Math.round(value * 10) / 10).toFixed(1).replace('.', ',');
+  const text = formatDecimal(Math.round(value * 10) / 10, 1);
   return signed && value > 0 ? `+${text}` : text;
 }
 
@@ -37,7 +38,7 @@ function readout(id: ContributorId, day: DayView, score: number): { valueText: s
       const median = references['hrv_night']?.median;
       return {
         valueText: value === undefined ? '—' : `${Math.round(value)} ms`,
-        baselineText: median === undefined ? undefined : `La tua media: ${Math.round(median)} ms`,
+        baselineText: median === undefined ? undefined : t('indici.yourAverage', { value: `${Math.round(median)} ms` }),
       };
     }
     case 'hr-riposo': {
@@ -45,18 +46,18 @@ function readout(id: ContributorId, day: DayView, score: number): { valueText: s
       const median = references['resting_hr']?.median;
       return {
         valueText: value === undefined ? '—' : `${Math.round(value)} bpm`,
-        baselineText: median === undefined ? undefined : `La tua media: ${Math.round(median)} bpm`,
+        baselineText: median === undefined ? undefined : t('indici.yourAverage', { value: `${Math.round(median)} bpm` }),
       };
     }
     case 'temperatura': {
       const deviation = day.metrics['temp_deviation']?.value;
       return {
         valueText: typeof deviation === 'number' ? `${decimal(deviation, true)} °C` : '—',
-        baselineText: 'Scostamento dalla tua media',
+        baselineText: t('indici.recupero.tempBaseline'),
       };
     }
     default:
-      return { valueText: `${score} su 100` };
+      return { valueText: t('indici.outOf100', { value: score }) };
   }
 }
 

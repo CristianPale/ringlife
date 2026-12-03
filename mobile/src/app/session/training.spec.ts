@@ -8,6 +8,7 @@ import {
   targetText,
   weeklyMinutes,
 } from './training';
+import { setLanguage } from '../i18n/language';
 
 describe('training', () => {
   it('says where the heart rate is against the target zone', () => {
@@ -75,5 +76,17 @@ describe('training', () => {
     expect(weeks.map((w) => w.minutes)).toEqual([0, 40, 45]);
     expect(weeks[2].start.getDate()).toBe(23);
     expect(weeks[1].label).toBe('16 nov');
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('says the target zone and the recovery in English', () => {
+      setLanguage('en');
+      expect(targetText('sopra')).toBe('Above the target zone');
+      expect(recoveryText({ end: 142, after: 120 })).toBe('Down 22 beats in a minute, from 142 to 120.');
+      expect(recoveryText({ end: 120, after: 120 })).toBe('Stayed at 120 beats per minute after a minute.');
+      expect(recoveryText({ end: 118, after: 120 })).toBe('Up 2 beats in a minute, from 118 to 120.');
+    });
   });
 });

@@ -1,6 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 import { formatElapsed, LiveSample } from './session.model';
-import { HR_ZONES, timeInZones, zoneBounds } from './hr-zones';
+import { HR_ZONES, timeInZones, zoneBounds, zoneName } from './hr-zones';
+import { t } from '../i18n/i18n';
 
 /**
  * Il tempo passato in ogni zona del battito (docs/adr/0031), dalla più intensa. Una barra per zona, larga quanto la
@@ -59,11 +60,11 @@ import { HR_ZONES, timeInZones, zoneBounds } from './hr-zones';
     }
   `,
   template: `
-    <ul aria-label="Tempo nelle zone del battito">
+    <ul [attr.aria-label]="t('session.zone.listLabel')">
       @for (row of rows(); track row.zone) {
         <li>
           <span class="name">
-            Zona {{ row.zone }} · {{ row.name }}
+            {{ t('session.zone.short', { zone: row.zone, name: row.name }) }}
             <span class="range">{{ row.range }}</span>
           </span>
           <span class="time">{{ row.time }}</span>
@@ -71,15 +72,13 @@ import { HR_ZONES, timeInZones, zoneBounds } from './hr-zones';
         </li>
       }
     </ul>
-    <p class="note">
-      Battito massimo stimato dall'età: {{ maxHr() }} battiti al minuto (208 − 0,7 × età). Sotto la zona 1:
-      {{ below() }}.
-    </p>
+    <p class="note">{{ t('session.zone.note', { max: maxHr(), below: below() }) }}</p>
   `,
 })
 export class ZoneTimesComponent {
   readonly samples = input.required<readonly LiveSample[]>();
   readonly maxHr = input.required<number>();
+  protected readonly t = t;
 
   private readonly totals = computed(() => timeInZones(this.samples(), this.maxHr()));
   protected readonly below = computed(() => formatElapsed(this.totals()[0]));
@@ -91,8 +90,8 @@ export class ZoneTimesComponent {
       const b = bounds[z.zone - 1];
       return {
         zone: z.zone,
-        name: z.name,
-        range: z.zone === 5 ? `da ${b.from}` : `${b.from}-${b.to - 1}`,
+        name: zoneName(z.zone),
+        range: z.zone === 5 ? t('session.zone.from', { from: b.from }) : `${b.from}-${b.to - 1}`,
         time: formatElapsed(totals[z.zone]),
         share: Math.round((totals[z.zone] / all) * 100),
       };

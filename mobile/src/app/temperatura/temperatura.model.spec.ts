@@ -1,3 +1,4 @@
+import { setLanguage } from '../i18n/language';
 import { celsiusText, dayChart, minuteOfDay, romeDay, temperatureDay } from './temperatura.model';
 
 describe('temperatura model', () => {
@@ -28,5 +29,14 @@ describe('temperatura model', () => {
     // La più alta sta più in alto (y più piccola) della più bassa.
     expect(chart.points[1].y).toBeLessThan(chart.points[2].y);
     expect(celsiusText(36.25)).toBe('36,3');
+  });
+
+  it('writes the decimal point in English', () => {
+    setLanguage('en');
+    try {
+      expect(celsiusText(36.25)).toBe('36.3');
+    } finally {
+      setLanguage('it');
+    }
   });
 });

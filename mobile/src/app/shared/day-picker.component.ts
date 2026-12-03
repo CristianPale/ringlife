@@ -2,7 +2,8 @@ import { Component, computed, input, output, signal } from '@angular/core';
 import { IonModal } from '@ionic/angular';
 import { DayCalendarComponent } from './day-calendar.component';
 import { dateText } from './day-calendar';
-import { dayName } from './day-history';
+import { dayName, relativeDay } from './day-history';
+import { t } from '../i18n/i18n';
 
 const ROME_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' });
 
@@ -162,8 +163,8 @@ const ROME_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' });
   `,
   template: `
     @if (days().length > 1) {
-      <nav class="picker" aria-label="Giorno mostrato">
-        <button type="button" class="step" [disabled]="previous() === undefined" aria-label="Giorno precedente" (click)="go(previous())">
+      <nav class="picker" [attr.aria-label]="t('shared.dayPicker.label')">
+        <button type="button" class="step" [disabled]="previous() === undefined" [attr.aria-label]="t('shared.dayPicker.previous')" (click)="go(previous())">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
         </button>
         <button type="button" class="open" aria-haspopup="dialog" (click)="open.set(true)">
@@ -178,21 +179,21 @@ const ROME_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' });
             <span class="label">{{ text }}</span>
           }
         </button>
-        <button type="button" class="step" [disabled]="next() === undefined" aria-label="Giorno successivo" (click)="go(next())">
+        <button type="button" class="step" [disabled]="next() === undefined" [attr.aria-label]="t('shared.dayPicker.next')" (click)="go(next())">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
         </button>
       </nav>
       @if (selected() !== null) {
-        <button type="button" class="latest" (click)="changed.emit(null)">Torna al più recente</button>
+        <button type="button" class="latest" (click)="changed.emit(null)">{{ t('shared.dayPicker.latest') }}</button>
       }
 
       <ion-modal class="day-sheet" [isOpen]="open()" (didDismiss)="open.set(false)">
         <ng-template>
           <section class="sheet" aria-labelledby="day-sheet-title">
-            <h2 id="day-sheet-title">Scegli il giorno</h2>
-            <p class="hint">Si aprono i giorni con i dati.</p>
+            <h2 id="day-sheet-title">{{ t('shared.dayPicker.title') }}</h2>
+            <p class="hint">{{ t('shared.dayPicker.hint') }}</p>
             <app-day-calendar [days]="days()" [selected]="shown()" [today]="today()" (picked)="pick($event)"></app-day-calendar>
-            <button type="button" class="close" (click)="open.set(false)">Chiudi</button>
+            <button type="button" class="close" (click)="open.set(false)">{{ t('shared.dayPicker.close') }}</button>
           </section>
         </ng-template>
       </ion-modal>
@@ -207,6 +208,7 @@ export class DayPickerComponent {
   /** Il giorno scelto; `null` = torna al più recente. */
   readonly changed = output<string | null>();
 
+  protected readonly t = t;
   /** Il calendario è aperto. */
   protected readonly open = signal(false);
 
@@ -222,8 +224,8 @@ export class DayPickerComponent {
   protected readonly date = computed(() => {
     const now = new Date();
     const day = this.shown();
-    const near = dayName(day, now);
-    const text = near === 'oggi' || near === 'ieri' ? `${near}, ${dateText(day, now)}` : dateText(day, now);
+    const text =
+      relativeDay(day, now) !== null ? t('shared.dayPicker.near', { near: dayName(day, now), date: dateText(day, now) }) : dateText(day, now);
     return text.charAt(0).toUpperCase() + text.slice(1);
   });
   protected readonly today = computed(() => ROME_DAY.format(new Date()));

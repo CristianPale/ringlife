@@ -1,5 +1,6 @@
 import { Component, computed, input } from '@angular/core';
-import { STANDING_LABELS, Standing } from './livella';
+import { t } from '../i18n/i18n';
+import { Standing, standingLabel } from './livella';
 
 /** Stato rispetto al tuo solito: icona e parole, mai solo colore (WCAG 1.4.1). `null` = calibrazione. */
 @Component({
@@ -60,6 +61,6 @@ export class StandingBadgeComponent {
 
   protected readonly label = computed(() => {
     const standing = this.standing();
-    return this.text() ?? (standing === null ? 'In calibrazione' : STANDING_LABELS[standing]);
+    return this.text() ?? (standing === null ? t('livella.calibrating') : standingLabel(standing));
   });
 }

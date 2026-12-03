@@ -9,7 +9,7 @@ import { SettingsService } from '../settings/settings.service';
 import { InMemoryRingQueueRepository, RingQueueRepository } from './ring-queue.repository';
 import { RingError } from './ring-source';
 import { RingSourceProvider } from './ring-source.provider';
-import { RING_RETRY_PAUSE_MS, RingSyncService } from './ring-sync.service';
+import { AUTO_TEMPERATURE, RING_RETRY_PAUSE_MS, RingSyncService } from './ring-sync.service';
 import { ScriptedRingSource } from './testing';
 import { BackgroundBridge, FakeBackgroundBridge } from './background/ring-background';
 import { RingDeviceService } from './ring-device.service';
@@ -25,8 +25,8 @@ const night: SleepSessionPayload = { start: 100, end: 900, stages: [] };
 describe('RingSyncService', () => {
   const clock = new FakeClock(new Date('2026-11-05T08:00:00Z'));
 
-  function setup(options: { server?: boolean; ring?: boolean } = {}) {
-    const { server = true, ring = true } = options;
+  function setup(options: { server?: boolean; ring?: boolean; autoTemperature?: boolean } = {}) {
+    const { server = true, ring = true, autoTemperature = false } = options;
     const source = new ScriptedRingSource();
     const upload = {
       uploadSamples: vi.fn(async () => ({ received: 0, inserted: 0, duplicates: 0 })),
@@ -46,6 +46,7 @@ describe('RingSyncService', () => {
         { provide: Clock, useValue: clock },
         { provide: BackgroundBridge, useValue: background },
         { provide: RING_RETRY_PAUSE_MS, useValue: 0 },
+        { provide: AUTO_TEMPERATURE, useValue: autoTemperature },
       ],
     });
     return { service: TestBed.inject(RingSyncService), source, upload, repository, ringSettings, background };
@@ -535,6 +536,66 @@ describe('RingSyncService', () => {
       expect(service.lastBackground()).toBe(at);
       expect(service.last()).toEqual({ at, battery: 40, firmware: null });
       expect(upload.uploadSamples).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('automatic temperature (docs/adr/0053)', () => {
+    /** La misura parte a sincronizzazione finita, senza che `sync` la aspetti: si aspetta che l'anello torni libero. */
+    async function settle(service: RingSyncService): Promise<void> {
+      for (let i = 0; i < 20 && service.busy(); i++) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    }
+
+    it('measures after a good sync, without holding the sync, and sends the value like a history sample', async () => {
+      const { service, source, upload } = setup({ autoTemperature: true });
+      await service.sync();
+      await settle(service);
+      expect(source.calls.filter((c) => c === 'measure:temperature')).toHaveLength(1);
+      expect(source.calls.at(-1)).toBe('disconnect');
+      const sent = upload.uploadSamples.mock.calls.flatMap((call) => (call as unknown as [SamplePayload[]])[0]);
+      expect(sent).toContainEqual({ metric: 'TEMP', ts: clock.now().getTime(), value: 36.5 });
+      expect(TestBed.inject(TemperatureLogService).latest()).toMatchObject({ celsius: 36.5 });
+    });
+
+    it('measures at most every 30 minutes', async () => {
+      const { service, source } = setup({ autoTemperature: true });
+      await service.sync();
+      await settle(service);
+      await service.sync();
+      await settle(service);
+      expect(source.calls.filter((c) => c === 'measure:temperature')).toHaveLength(1);
+    });
+
+    it('does not measure after a failed read, on the charger, or with the temperature off', async () => {
+      const failed = setup({ autoTemperature: true });
+      failed.source.failAt = 'battery';
+      await failed.service.sync();
+      await settle(failed.service);
+      expect(failed.source.calls).not.toContain('measure:temperature');
+
+      TestBed.resetTestingModule();
+      const charging = setup({ autoTemperature: true });
+      charging.source.charging = true;
+      await charging.service.sync();
+      await settle(charging.service);
+      expect(charging.source.calls).not.toContain('measure:temperature');
+
+      TestBed.resetTestingModule();
+      const off = setup({ autoTemperature: true });
+      off.ringSettings.temperature = false;
+      await off.service.sync();
+      await settle(off.service);
+      expect(off.source.calls).not.toContain('measure:temperature');
+    });
+
+    it('keeps a measured value out of the history positions', async () => {
+      const { service, source } = setup({ autoTemperature: true, server: false });
+      await service.sync();
+      await settle(service);
+      await service.sync();
+      // La seconda lettura chiede lo storico dalla stessa posizione: la misura delle 8 non l'ha spostata.
+      expect(source.sinceSeen[1]).toBe(source.sinceSeen[0]);
     });
   });
 });

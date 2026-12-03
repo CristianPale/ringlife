@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Standing } from './livella';
 import { StandingBadgeComponent } from './standing-badge.component';
+import { setLanguage } from '../i18n/language';
 
 function render(standing: Standing | null, text: string | null = null) {
   const fixture = TestBed.createComponent(StandingBadgeComponent);
@@ -26,5 +27,16 @@ describe('StandingBadgeComponent', () => {
   it('marks the standing on the host for the colour', () => {
     expect(render('peggio').getAttribute('data-standing')).toBe('peggio');
     expect(render(null).getAttribute('data-standing')).toBe('calibrazione');
+  });
+});
+
+describe('StandingBadgeComponent in English', () => {
+  afterEach(() => setLanguage('it'));
+
+  it('names each standing and the calibration in English', () => {
+    setLanguage('en');
+    expect(render('meglio').textContent).toContain('Better than usual');
+    expect(render('peggio').textContent).toContain('Worse than usual');
+    expect(render(null).textContent).toContain('Calibrating');
   });
 });

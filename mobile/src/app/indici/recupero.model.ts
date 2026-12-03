@@ -1,6 +1,14 @@
-import { Direction, STANDING_LABELS, USUAL_BAND, standingOf } from '../livella/livella';
+import { MessageKey, t } from '../i18n/i18n';
+import { Direction, Standing, USUAL_BAND, standingOf } from '../livella/livella';
 import { Zone } from '../oggi/zone';
 import { StrainDeviations } from './strain.model';
+
+/** Dove sta un segnale contro il tuo solito, con il peso: «Peggio del solito, peso 35%». */
+const STANDING_WORDS: Record<Standing, MessageKey> = {
+  meglio: 'indici.words.better',
+  solito: 'indici.words.usual',
+  peggio: 'indici.words.worse',
+};
 
 export type ContributorId = 'hrv' | 'hr-riposo' | 'temperatura' | 'sonno' | 'stress';
 
@@ -62,15 +70,12 @@ export interface Verdict {
 /** Soglie come le zone dell'indice: 85 e 70. Suggerimenti di benessere, non indicazioni mediche. */
 export function verdictFor(score: number): Verdict {
   if (score >= 85) {
-    return { title: 'Puoi spingere', detail: 'Sei ben recuperato. Un allenamento impegnativo è alla tua portata.' };
+    return { title: t('indici.recupero.verdict.high'), detail: t('indici.recupero.verdict.highDetail') };
   }
   if (score >= 70) {
-    return { title: 'Giornata nella norma', detail: 'Il recupero è in linea con il tuo solito. Segui il tuo programma.' };
+    return { title: t('indici.normalDay'), detail: t('indici.recupero.verdict.normalDetail') };
   }
-  return {
-    title: 'Vai piano oggi',
-    detail: 'Il recupero è sotto il tuo solito. Meglio movimento leggero e una sera tranquilla.',
-  };
+  return { title: t('indici.recupero.verdict.low'), detail: t('indici.recupero.verdict.lowDetail') };
 }
 
 /** Quanto un segnale sta sotto il tuo solito, in punti di Recupero persi. Zero se è in media o meglio. */
@@ -90,15 +95,12 @@ export function draggingContributors(contributors: readonly Contributor[]): Cont
 }
 
 /** La frase «Pesa soprattutto…»: ogni segnale con il suo articolo e il nome esteso delle sigle. */
-export const CONTRIBUTOR_PHRASE: Record<ContributorId, string> = {
-  hrv: 'la variabilità della frequenza cardiaca (HRV)',
-  'hr-riposo': 'il battito a riposo',
-  temperatura: 'la temperatura',
-  sonno: 'il sonno',
-  stress: 'lo stress di ieri',
-};
+export function contributorPhrase(id: ContributorId): string {
+  return t(`indici.phrase.${id}`);
+}
 
-const UNIT_WORDS: Record<string, string> = { ms: 'millisecondi', bpm: 'battiti al minuto', '°C': 'gradi' };
+/** Le unità scritte per esteso, nella lingua scelta. */
+const UNIT_WORDS: Record<string, MessageKey> = { ms: 'indici.unit.ms', bpm: 'indici.unit.bpm', '°C': 'indici.unit.celsius' };
 
 /** «38 ms» in valore e unità scritta per esteso («38», «millisecondi»). «—» resta senza unità. */
 export function splitReading(text: string): { value: string; unit: string } {
@@ -106,7 +108,8 @@ export function splitReading(text: string): { value: string; unit: string } {
   if (!match) {
     return { value: text.trim(), unit: '' };
   }
-  return { value: match[1], unit: UNIT_WORDS[match[2]] ?? match[2] };
+  const unit = UNIT_WORDS[match[2]];
+  return { value: match[1], unit: unit ? t(unit) : match[2] };
 }
 
 /**
@@ -118,18 +121,18 @@ export function contributorWords(
   direction: Direction,
   weight: number,
 ): { sub: string; tone: 'peggio' | 'meglio' | null } {
-  const pct = `peso ${Math.round(weight * 100)}%`;
+  const pct = Math.round(weight * 100);
   if (deviation === null || deviation === undefined) {
-    return { sub: `In calibrazione, ${pct}`, tone: null };
+    return { sub: t('indici.words.calibrating', { pct }), tone: null };
   }
   if (Math.abs(deviation) <= USUAL_BAND) {
-    return { sub: `Come al solito, ${pct}`, tone: null };
+    return { sub: t('indici.words.usual', { pct }), tone: null };
   }
   if (direction === 'neutral') {
-    return { sub: `${deviation > 0 ? 'Più alta' : 'Più bassa'} del solito, ${pct}`, tone: null };
+    return { sub: t(deviation > 0 ? 'indici.words.higher' : 'indici.words.lower', { pct }), tone: null };
   }
   const standing = standingOf(deviation, direction);
-  return { sub: `${STANDING_LABELS[standing]}, ${pct}`, tone: standing === 'solito' ? null : standing };
+  return { sub: t(STANDING_WORDS[standing], { pct }), tone: standing === 'solito' ? null : standing };
 }
 
 export interface RecuperoData {

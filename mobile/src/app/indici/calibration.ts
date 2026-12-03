@@ -1,4 +1,5 @@
 import { DayView } from '../api/api.model';
+import { MessageKey, t, tp } from '../i18n/i18n';
 
 /** Notti che servono per la tua media (docs/scores.md). La media di un giorno usa i giorni prima, il giorno escluso. */
 export const BASELINE_NIGHTS = 7;
@@ -24,7 +25,7 @@ export function nightsProgress(days: readonly DayView[], has: (day: DayView) => 
 
 /** «manca 1 notte», «mancano 3 notti». */
 export function nightsToGoText(toGo: number): string {
-  return toGo === 1 ? 'manca 1 notte' : `mancano ${toGo} notti`;
+  return tp('indici.nightsToGo', toGo);
 }
 
 /** Una notte conta per il Recupero quando ha il battito a riposo o l'HRV: i due segnali che pesano di più. */
@@ -39,16 +40,18 @@ function hasRecoveryNight(day: DayView): boolean {
 export function recoveryWaiting(days: readonly DayView[]): { lead: string; hint: string } {
   const { recorded, toGo } = nightsProgress(days, hasRecoveryNight);
   if (toGo === 0) {
-    return {
-      lead: 'Nessun dato ancora.',
-      hint: 'Le notti per la tua media ci sono. Il Recupero compare dopo la prossima sincronizzazione dell\'anello, quando il server lo ha calcolato.',
-    };
+    return { lead: t('indici.waiting.noData'), hint: t('indici.waiting.ready') };
   }
-  const sofar = recorded === 0 ? 'Finora non ce n\'è nessuna' : `Finora ne hai ${recorded}`;
-  const when = toGo === 1 ? 'dopo la prossima notte' : recorded === 0 ? `dopo ${toGo} notti` : `dopo altre ${toGo} notti`;
+  const sofar = recorded === 0 ? t('indici.waiting.sofarNone') : t('indici.waiting.sofar', { count: recorded });
+  const when =
+    toGo === 1
+      ? t('indici.waiting.whenNext')
+      : recorded === 0
+        ? t('indici.waiting.whenFirst', { count: toGo })
+        : t('indici.waiting.whenMore', { count: toGo });
   return {
-    lead: 'In calibrazione.',
-    hint: `Il Recupero confronta la notte con la tua media, e la media si forma con ${BASELINE_NIGHTS} notti. ${sofar}: il primo Recupero arriva ${when} con l'anello al dito.`,
+    lead: t('indici.waiting.calibrating'),
+    hint: t('indici.waiting.hint', { nights: BASELINE_NIGHTS, sofar, when }),
   };
 }
 
@@ -67,14 +70,14 @@ export function indexComparisonToGo(history: readonly number[]): number {
 
 /** «domani», «tra 3 giorni». */
 export function daysToGoText(toGo: number): string {
-  return toGo <= 1 ? 'domani' : `tra ${toGo} giorni`;
+  return toGo <= 1 ? t('indici.daysToGo.tomorrow') : t('indici.daysToGo.days', { count: toGo });
 }
 
-/** Il segnale dei Segnali di affaticamento, la sua misura della notte e il nome con l'articolo. */
+/** Il segnale dei Segnali di affaticamento e la sua misura della notte. Il nome con l'articolo è `indici.strain.the.<id>`. */
 const STRAIN_FEATURES = {
-  rhr: { feature: 'resting_hr', the: 'il battito a riposo' },
-  hrv: { feature: 'hrv_night', the: "l'HRV" },
-  temp: { feature: 'temp_night', the: 'la temperatura della notte' },
+  rhr: { feature: 'resting_hr' },
+  hrv: { feature: 'hrv_night' },
+  temp: { feature: 'temp_night' },
 } as const;
 
 /**
@@ -91,16 +94,17 @@ export function strainWaiting(
     if (deviations[id] !== null) {
       continue;
     }
-    const { feature, the } = STRAIN_FEATURES[id];
+    const { feature } = STRAIN_FEATURES[id];
+    const the = t(`indici.strain.the.${id}` as MessageKey);
     const has = (d: DayView) => typeof d.features?.[feature] === 'number';
     const { toGo } = nightsProgress(days, has);
     if (toGo > 0) {
-      parts.push(`per ${the} ${nightsToGoText(toGo)}`);
+      parts.push(t('indici.strain.wait.nights', { the, toGo: nightsToGoText(toGo) }));
     } else if (last && !has(last)) {
-      parts.push(`quella notte l'anello non ha misurato ${the}`);
+      parts.push(t('indici.strain.wait.notMeasured', { the }));
     } else {
-      parts.push(`${the} non ha ancora la tua media`);
+      parts.push(t('indici.strain.wait.noAverage', { the }));
     }
   }
-  return `Servono i tre segnali confrontati con la tua media: ${parts.join('; ')}.`;
+  return t('indici.strain.wait', { parts: parts.join('; ') });
 }

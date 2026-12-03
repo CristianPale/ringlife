@@ -1,3 +1,5 @@
+import { t } from '../i18n/i18n';
+
 /**
  * Ciò che l'anello dice di sé (servizio Device Information, `180a`) e il nome Bluetooth (docs/adr/0030). Sta solo sul
  * telefono: mai nel server, nei log o nel repo.
@@ -77,22 +79,18 @@ export function firmwareNote(device: Pick<RingDevice, 'firmware' | 'previousFirm
   const parts: string[] = [];
   switch (checkFirmware(device.firmware)) {
     case 'verified':
-      parts.push('È la versione su cui RingLife è stato provato.');
+      parts.push(t('ring.firmware.verified'));
       break;
     case 'newer':
-      parts.push(
-        `Più recente della ${VERIFIED_FIRMWARE}, quella su cui RingLife è stato provato: se una misura manca o sembra strana, può dipendere da qui.`,
-      );
+      parts.push(t('ring.firmware.newer', { version: VERIFIED_FIRMWARE }));
       break;
     case 'older':
-      parts.push(
-        `Più vecchia della ${VERIFIED_FIRMWARE}, quella su cui RingLife è stato provato: se una misura manca o sembra strana, può dipendere da qui.`,
-      );
+      parts.push(t('ring.firmware.older', { version: VERIFIED_FIRMWARE }));
       break;
   }
   const recent = device.firmwareChangedAt !== null && now - device.firmwareChangedAt < FIRMWARE_CHANGE_NOTICE_MS;
   if (recent && device.previousFirmware && device.previousFirmware !== device.firmware) {
-    parts.push(`Aggiornato dalla ${firmwareLabel(device.previousFirmware)}.`);
+    parts.push(t('ring.firmware.updated', { version: firmwareLabel(device.previousFirmware) ?? '' }));
   }
   return parts.length > 0 ? parts.join(' ') : null;
 }

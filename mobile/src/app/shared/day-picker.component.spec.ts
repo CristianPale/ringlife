@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { DayPickerComponent } from './day-picker.component';
+import { setLanguage } from '../i18n/language';
 
 describe('DayPickerComponent', () => {
   function render(days: string[], selected: string | null, label: string | null = 'Notte da lunedì a martedì') {
@@ -67,5 +68,18 @@ describe('DayPickerComponent', () => {
   it('does not show with a single day', () => {
     const { root } = render(['2026-11-17'], null);
     expect(root.querySelector('nav')).toBeNull();
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('names the arrows and the date in English', () => {
+      setLanguage('en');
+      const { root, button } = render(DAYS, '2026-11-16', null);
+      expect(button('Previous day')).not.toBeNull();
+      expect(button('Next day')).not.toBeNull();
+      expect(root.querySelector('.date')?.textContent?.trim()).toBe('Monday 16 November');
+      expect(root.querySelector('.latest')?.textContent).toBe('Back to the latest');
+    });
   });
 });

@@ -8,6 +8,7 @@ import { ChipGroupComponent } from '../shared/chip-group.component';
 import { estimatedMaxHr } from '../indici/cardio';
 import { SettingsService } from '../settings/settings.service';
 import { HR_ZONES, zoneLabel, zoneOf } from './hr-zones';
+import { t } from '../i18n/i18n';
 import { LiveSessionService } from './live-session.service';
 import { SessionHistoryService } from './session-history.service';
 import { ZoneTimesComponent } from './zone-times.component';
@@ -19,10 +20,10 @@ import {
   sessionStats,
 } from './session.model';
 import {
-  ACTIVITIES,
   Activity,
   RECOVERY_MS,
   activityLabel,
+  activityOptions,
   isActivity,
   recoveryText,
   targetStanding,
@@ -30,10 +31,9 @@ import {
 } from './training';
 
 /** Le scelte della zona obiettivo: nessuna o una delle cinque. */
-const TARGET_OPTIONS = [
-  { code: 'none', label: 'Nessuna' },
-  ...HR_ZONES.map((z) => ({ code: String(z.zone), label: String(z.zone) })),
-];
+function targetOptions(): { code: string; label: string }[] {
+  return [{ code: 'none', label: t('session.targetNone') }, ...HR_ZONES.map((z) => ({ code: String(z.zone), label: String(z.zone) }))];
+}
 
 /**
  * Sessione a schermo intero (docs/adr/0024, docs/adr/0042): la respirazione guidata con il battito dal vivo, o
@@ -63,7 +63,7 @@ const TARGET_OPTIONS = [
           <ion-back-button
             defaultHref="/tabs/corpo"
             text=""
-            aria-label="Indietro"
+            [attr.aria-label]="t('session.back')"
           ></ion-back-button>
         </ion-buttons>
       </ion-toolbar>
@@ -71,152 +71,146 @@ const TARGET_OPTIONS = [
     <ion-content>
       <main class="page">
         <h1>
-          {{ breathing() ? 'Respirazione guidata' : 'Allenamento' }}
+          {{ breathing() ? t('session.name.respirazione') : t('session.name.allenamento') }}
           <app-info [topic]="breathing() ? 'respirazione' : 'allenamento'"></app-info>
         </h1>
 
         @switch (live.status()) {
           @case ('idle') {
             @if (breathing()) {
-              <p>
-                Respira seguendo il cerchio: 4 secondi dentro, 6 fuori. Accanto vedi il tuo battito,
-                che di solito scende mentre l'espirazione si allunga.
-              </p>
+              <p>{{ t('session.breathingIntro') }}</p>
             } @else {
-              <p>
-                Il battito dal vivo, la zona d'intensità e alla fine quanto scende in un minuto.
-              </p>
+              <p>{{ t('session.trainingIntro') }}</p>
               <div class="choice">
-                <p class="choice-label" id="attivita">Attività</p>
+                <p class="choice-label" id="attivita">{{ t('session.activity') }}</p>
                 <app-chip-group
-                  label="Attività"
-                  [options]="activities"
+                  [label]="t('session.activity')"
+                  [options]="activities()"
                   [selected]="[activity()]"
                   (changed)="chooseActivity($event)"
                 ></app-chip-group>
               </div>
               @if (maxHr()) {
                 <div class="choice">
-                  <p class="choice-label">Zona obiettivo</p>
+                  <p class="choice-label">{{ t('session.targetZone') }}</p>
                   <app-chip-group
-                    label="Zona obiettivo"
-                    [options]="targetOptions"
+                    [label]="t('session.targetZone')"
+                    [options]="targetOptions()"
                     [selected]="[target() === null ? 'none' : '' + target()]"
                     (changed)="chooseTarget($event)"
                   ></app-chip-group>
-                  @if (target(); as t) {
+                  @if (target(); as zone) {
                     <p class="hint">
-                      {{ zoneText(t) }}, da {{ bounds()[t - 1].from }} a
-                      {{ bounds()[t - 1].to }} battiti al minuto.
+                      {{
+                        t('session.targetRange', {
+                          zone: zoneText(zone),
+                          from: bounds()[zone - 1].from,
+                          to: bounds()[zone - 1].to,
+                        })
+                      }}
                     </p>
                   }
                 </div>
               } @else {
-                <p class="hint">
-                  Per le zone del battito serve l'anno di nascita, in Impostazioni › Profilo.
-                </p>
+                <p class="hint">{{ t('session.needBirthYear') }}</p>
               }
             }
-            <p class="hint">Tieni l'anello al dito. Il battito compare dopo qualche secondo.</p>
-            <button type="button" class="button primary" (click)="start()">Inizia</button>
+            <p class="hint">{{ t('session.wearHint') }}</p>
+            <button type="button" class="button primary" (click)="start()">{{ t('session.start') }}</button>
           }
           @case ('connecting') {
             <div class="wait" role="status">
               <app-logo [size]="48" [animated]="true"></app-logo>
-              <p>Collego l'anello…</p>
+              <p>{{ t('session.connecting') }}</p>
             </div>
           }
           @case ('error') {
             <p class="error" role="alert">{{ live.error() }}</p>
-            <button type="button" class="button primary" (click)="start()">Riprova</button>
+            <button type="button" class="button primary" (click)="start()">{{ t('session.retry') }}</button>
           }
           @case ('recovering') {
-            <h2>Recupero del battito</h2>
-            <p>Resta fermo, in piedi o seduto: misuro quanto scende il battito in un minuto.</p>
+            <h2>{{ t('session.recoveryTitle') }}</h2>
+            <p>{{ t('session.recoveryIntro') }}</p>
             <div class="reading" role="status">
               @if (live.bpm(); as bpm) {
                 <span class="bpm">{{ bpm }}</span>
-                <span class="unit">battiti al minuto</span>
+                <span class="unit">{{ t('session.bpm') }}</span>
               }
             </div>
             <p class="elapsed" aria-live="off">{{ recoveryLeft() }} s</p>
-            <button type="button" class="button" (click)="skip()">Salta</button>
+            <button type="button" class="button" (click)="skip()">{{ t('session.skip') }}</button>
           }
           @case ('ended') {
-            <h2>Riepilogo</h2>
+            <h2>{{ t('session.summaryTitle') }}</h2>
             <dl class="stats">
               @if (!breathing()) {
                 <div>
-                  <dt>Attività</dt>
+                  <dt>{{ t('session.activity') }}</dt>
                   <dd class="word">{{ activityName() }}</dd>
                 </div>
               }
               <div>
-                <dt>Durata</dt>
+                <dt>{{ t('session.duration') }}</dt>
                 <dd>{{ elapsedText() }}</dd>
               </div>
               @if (stats(); as s) {
                 @if (breathing()) {
                   <div>
-                    <dt>Battito all'inizio</dt>
-                    <dd>{{ s.start }} <small>battiti al minuto</small></dd>
+                    <dt>{{ t('session.hrStart') }}</dt>
+                    <dd>{{ s.start }} <small>{{ t('session.bpm') }}</small></dd>
                   </div>
                   <div>
-                    <dt>Battito alla fine</dt>
-                    <dd>{{ s.end }} <small>battiti al minuto</small></dd>
+                    <dt>{{ t('session.hrEnd') }}</dt>
+                    <dd>{{ s.end }} <small>{{ t('session.bpm') }}</small></dd>
                   </div>
                 } @else {
                   <div>
-                    <dt>Battito medio</dt>
-                    <dd>{{ s.avg }} <small>battiti al minuto</small></dd>
+                    <dt>{{ t('session.hrAvg') }}</dt>
+                    <dd>{{ s.avg }} <small>{{ t('session.bpm') }}</small></dd>
                   </div>
                   <div>
-                    <dt>Battito massimo</dt>
-                    <dd>{{ s.max }} <small>battiti al minuto</small></dd>
+                    <dt>{{ t('session.hrMax') }}</dt>
+                    <dd>{{ s.max }} <small>{{ t('session.bpm') }}</small></dd>
                   </div>
                   @if (live.kcal() !== null) {
                     <div>
-                      <dt>Calorie, stima</dt>
+                      <dt>{{ t('session.calories') }}</dt>
                       <dd>{{ live.kcal() }} <small>kcal</small></dd>
                     </div>
                   }
                 }
               } @else {
                 <div>
-                  <dt>Battito</dt>
-                  <dd>Nessun valore ricevuto</dd>
+                  <dt>{{ t('session.hr') }}</dt>
+                  <dd>{{ t('session.noValue') }}</dd>
                 </div>
               }
             </dl>
             @if (!breathing() && stats()) {
               @if (live.recovery(); as r) {
-                <p class="recovery"><strong>Recupero del battito.</strong> {{ recovery(r) }}</p>
+                <p class="recovery"><strong>{{ t('session.recoveryLabel') }}</strong> {{ recovery(r) }}</p>
               } @else {
-                <p class="hint">Recupero del battito non misurato.</p>
+                <p class="hint">{{ t('session.recoveryNotMeasured') }}</p>
               }
               @if (live.kcal() === null) {
-                <p class="hint">
-                  Per le calorie servono anno di nascita e peso, in Impostazioni › Profilo.
-                </p>
+                <p class="hint">{{ t('session.needProfile') }}</p>
               }
             }
             @if (live.samples().length > 1) {
               <app-hr-chart [points]="live.samples()" [interactive]="true"></app-hr-chart>
-              <p class="hint">Tocca o trascina sul grafico per leggere minuto e battito.</p>
+              <p class="hint">{{ t('session.chartHint') }}</p>
             }
             @if (!breathing() && live.samples().length > 0) {
-              <h2>Tempo nelle zone <app-info topic="zone-battito"></app-info></h2>
+              <h2>{{ t('session.zonesTitle') }} <app-info topic="zone-battito"></app-info></h2>
               @if (maxHr(); as max) {
                 <app-zone-times [samples]="live.samples()" [maxHr]="max"></app-zone-times>
               } @else {
-                <p class="hint">
-                  Per le zone del battito serve l'anno di nascita, in Impostazioni › Profilo.
-                </p>
+                <p class="hint">{{ t('session.needBirthYear') }}</p>
               }
             }
             <div class="actions">
-              <button type="button" class="button primary" (click)="restart()">Ricomincia</button>
-              <a class="button" routerLink="/sessioni">Storico</a>
+              <button type="button" class="button primary" (click)="restart()">{{ t('session.restart') }}</button>
+              <a class="button" routerLink="/sessioni">{{ t('session.history') }}</a>
             </div>
           }
           @default {
@@ -230,7 +224,7 @@ const TARGET_OPTIONS = [
                   "
                 ></div>
                 <p class="phase">
-                  {{ phase().phase === 'inspira' ? 'Inspira' : 'Espira' }}
+                  {{ phase().phase === 'inspira' ? t('session.inhale') : t('session.exhale') }}
                   <span class="count">{{ phase().remaining }}</span>
                 </p>
               </div>
@@ -239,12 +233,12 @@ const TARGET_OPTIONS = [
             }
             <div class="reading" role="status">
               @if (live.status() === 'paused') {
-                <span class="paused">In pausa</span>
+                <span class="paused">{{ t('session.paused') }}</span>
               } @else if (live.bpm(); as bpm) {
                 <span class="bpm">{{ bpm }}</span>
-                <span class="unit">battiti al minuto</span>
+                <span class="unit">{{ t('session.bpm') }}</span>
               } @else {
-                <span class="hint">Aggancio il battito…</span>
+                <span class="hint">{{ t('session.locking') }}</span>
               }
             </div>
             @if (!breathing() && live.status() !== 'paused') {
@@ -278,9 +272,7 @@ const TARGET_OPTIONS = [
                   </div>
                 }
               } @else {
-                <p class="hint">
-                  Per le zone del battito serve l'anno di nascita, in Impostazioni › Profilo.
-                </p>
+                <p class="hint">{{ t('session.needBirthYear') }}</p>
               }
             }
             <p class="elapsed">{{ elapsedText() }}</p>
@@ -288,26 +280,24 @@ const TARGET_OPTIONS = [
             <div class="actions">
               @if (!breathing()) {
                 @if (live.status() === 'paused') {
-                  <button type="button" class="button primary" (click)="resume()">Riprendi</button>
+                  <button type="button" class="button primary" (click)="resume()">{{ t('session.resume') }}</button>
                 } @else {
-                  <button type="button" class="button" (click)="pause()">Pausa</button>
+                  <button type="button" class="button" (click)="pause()">{{ t('session.pause') }}</button>
                 }
               }
-              <button type="button" class="button" (click)="finish()">Fine</button>
+              <button type="button" class="button" (click)="finish()">{{ t('session.finish') }}</button>
             </div>
           }
         }
 
-        <p class="disclaimer">
-          RingLife non è un dispositivo medico. Battito e calorie sono stime dell'anello, non
-          indicazioni mediche.
-        </p>
+        <p class="disclaimer">{{ t('session.disclaimer') }}</p>
       </main>
     </ion-content>
   `,
 })
 export class SessionPage {
   protected readonly live = inject(LiveSessionService);
+  protected readonly t = t;
   private readonly history = inject(SessionHistoryService);
 
   /** Dalla rotta `/sessione/:mode`; `battito` è il vecchio nome dell'allenamento. */
@@ -334,8 +324,8 @@ export class SessionPage {
     return end === null ? 60 : Math.max(0, Math.ceil((RECOVERY_MS - (this.now() - end)) / 1000));
   });
 
-  protected readonly activities = ACTIVITIES;
-  protected readonly targetOptions = TARGET_OPTIONS;
+  protected readonly activities = computed(() => activityOptions());
+  protected readonly targetOptions = computed(() => targetOptions());
   /** Le scelte proposte: quelle dell'ultimo allenamento. */
   protected readonly activity = signal<Activity>(
     this.history.lastTraining()?.activity ?? 'camminata',

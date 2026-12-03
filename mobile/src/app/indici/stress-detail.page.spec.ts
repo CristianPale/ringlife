@@ -5,6 +5,7 @@ import { STRESS_DATA } from './stress.data';
 import { StressData } from './stress.model';
 import { STRESS_SAMPLE } from './stress.sample';
 import { StressDetailPage } from './stress-detail.page';
+import { setLanguage } from '../i18n/language';
 
 describe('StressDetailPage', () => {
   async function render(data: StressData = STRESS_SAMPLE) {
@@ -92,5 +93,37 @@ describe('StressDetailPage', () => {
     expect(root.querySelector('.disclaimer')?.textContent).toContain('non è un dispositivo medico');
     expect(root.querySelector('.formula')?.textContent).toContain('70%');
     expect(root.querySelector('.formula')?.textContent).toContain('30%');
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('switches the whole page to English without reloading', async () => {
+      const root = await render();
+      setLanguage('en');
+      root.fixture.detectChanges();
+      expect(root.querySelector('.eyebrow')?.textContent).toContain('Monday 2 November');
+      expect(root.querySelector('.verdict')?.textContent).toBe('A normal day');
+      expect(root.querySelector('.hero .of')?.textContent).toBe('Stress, out of 100');
+      expect(root.querySelector('.hero')?.textContent).toContain('The higher the index, the calmer the day was.');
+      expect(root.querySelector('.sample-note')?.textContent).toContain('Sample data');
+      const rows = Array.from(root.querySelectorAll('.signal'));
+      expect(rows[0].textContent).toContain('Time in high stress');
+      expect(rows[0].textContent).toContain('10% of the time');
+      const hourly = root.querySelector('app-hourly-stress svg')?.getAttribute('aria-label') ?? '';
+      expect(hourly).toBe('Stress hour by hour: 2 hours with high stress (60 or more) out of 16 with measurements');
+      expect(root.querySelector('#ore')?.parentElement?.textContent).toContain('10% of the daytime measurements showed high stress.');
+      expect(root.querySelector('app-trend-chart svg')?.getAttribute('aria-label')).toContain('Stress, last 30 days');
+      expect(root.querySelector('app-trend-chart .stats')?.textContent).toContain('Average');
+      expect(Array.from(root.querySelectorAll('app-chip-group .chip')).map((c) => c.textContent?.trim())).toEqual([
+        '7 days',
+        '30 days',
+        '90 days',
+      ]);
+      expect(root.querySelector('.formula summary')?.textContent).toBe('How it is calculated');
+      expect(root.querySelector('.disclaimer')?.textContent).toBe(
+        'RingLife is not a medical device. Estimates and suggestions are not diagnoses.',
+      );
+    });
   });
 });

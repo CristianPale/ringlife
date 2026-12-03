@@ -5,10 +5,13 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.stereotype.Component;
 
 import com.ringlife.backend.diary.DiaryLog;
+import com.ringlife.backend.i18n.Language;
+import com.ringlife.backend.i18n.Texts;
 import com.ringlife.backend.plugin.PluginManifest.Field;
 
 /**
@@ -20,19 +23,19 @@ class CaffeineWindowPlugin implements Plugin {
 
     static final String ID = "caffeine-window";
 
-    private final PluginManifest manifest = new PluginManifest(
+    private final Map<Language, PluginManifest> manifests = PluginManifest.byLanguage(t -> new PluginManifest(
             ID,
-            "Finestra caffeina",
-            "Da che ora iniziare e a che ora smettere con la caffeina, dal tuo risveglio e dal tuo obiettivo di sonno.",
+            t.get("caffeine.name"),
+            t.get("caffeine.description"),
             "1",
-            List.of("Diario (caffeina)"),
+            List.of(t.get("caffeine.requires")),
             List.of(
-                    Field.time("wakeTime", "Risveglio abituale", "07:00"),
-                    Field.integer("sleepGoalHours", "Obiettivo di sonno: ore", 8, 5, 10),
-                    Field.integer("delayMinutes", "Attesa dopo il risveglio: minuti", 90, 0, 180),
-                    Field.integer("cutoffHours", "Stop prima di coricarsi: ore", 8, 4, 12)),
+                    Field.time("wakeTime", t.get("field.wakeTime"), "07:00"),
+                    Field.integer("sleepGoalHours", t.get("caffeine.field.sleepGoalHours"), 8, 5, 10),
+                    Field.integer("delayMinutes", t.get("caffeine.field.delayMinutes"), 90, 0, 180),
+                    Field.integer("cutoffHours", t.get("caffeine.field.cutoffHours"), 8, 4, 12)),
             List.of(),
-            PluginManifest.DAILY);
+            PluginManifest.DAILY));
 
     @Override
     public String id() {
@@ -40,12 +43,13 @@ class CaffeineWindowPlugin implements Plugin {
     }
 
     @Override
-    public PluginManifest manifest() {
-        return manifest;
+    public PluginManifest manifest(Language language) {
+        return manifests.get(language);
     }
 
     @Override
     public PluginResult evaluate(PluginContext context, LocalDate day) {
+        Texts t = context.texts();
         int wake = Hhmm.minutes(context.timeConfig("wakeTime"));
         int goal = context.intConfig("sleepGoalHours") * 60;
         int start = wake + context.intConfig("delayMinutes");
@@ -54,34 +58,28 @@ class CaffeineWindowPlugin implements Plugin {
 
         if (stop <= start) {
             return new PluginResult(
-                    List.of(new Card.Text(
-                            "Finestra caffeina",
-                            "Con questi parametri la finestra è vuota: lo stop cade prima dell'inizio. "
-                                    + "Riduci le ore di stop o l'attesa dopo il risveglio, nelle impostazioni del plugin.")),
+                    List.of(new Card.Text(t.get("caffeine.name"), t.get("caffeine.empty.body"))),
                     List.of(),
                     List.of(),
-                    PluginResult.Headline.attention("Finestra vuota"));
+                    PluginResult.Headline.attention(t.get("caffeine.empty.headline")));
         }
 
         List<Card> cards = new ArrayList<>();
         cards.add(new Card.ListCard(
-                "Finestra caffeina",
+                t.get("caffeine.name"),
                 List.of(
-                        new Card.Row("Da", Hhmm.format(start)),
-                        new Card.Row("Fino alle", Hhmm.format(stop)),
-                        new Card.Row("Coricarsi", Hhmm.format(bedtime)))));
+                        new Card.Row(t.get("caffeine.from"), Hhmm.format(start)),
+                        new Card.Row(t.get("caffeine.until"), Hhmm.format(stop)),
+                        new Card.Row(t.get("caffeine.bedtime"), Hhmm.format(bedtime)))));
         cards.add(new Card.Text(
-                null,
-                "Orari da valori comuni, non da evidenze: " + context.intConfig("delayMinutes")
-                        + " minuti dopo il risveglio e " + context.intConfig("cutoffHours")
-                        + " ore prima di coricarsi. Puoi cambiarli nelle impostazioni del plugin. Sono suggerimenti di abitudine, non consigli medici."));
+                null, t.get("caffeine.note", context.intConfig("delayMinutes"), context.intConfig("cutoffHours"))));
 
         List<PluginResult.Insight> insights = new ArrayList<>();
         Integer last = lastCaffeineToday(context, day);
         if (last != null && last > stop) {
-            String text = "Oggi hai segnato caffeina alle " + Hhmm.format(last) + ", dopo le " + Hhmm.format(stop) + ".";
+            String text = t.get("caffeine.late.text", Hhmm.format(last), Hhmm.format(stop));
             cards.add(new Card.Text(null, text));
-            insights.add(new PluginResult.Insight("info", "Caffeina dopo la fine della finestra", text));
+            insights.add(new PluginResult.Insight("info", t.get("caffeine.late.title"), text));
         }
         return new PluginResult(cards, insights, List.of(), PluginResult.Headline.of(window(start, stop)));
     }

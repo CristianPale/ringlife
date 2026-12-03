@@ -189,9 +189,17 @@ public class RingBackgroundPlugin: CAPPlugin, CAPBridgedPlugin, UNUserNotificati
         UserDefaults.standard.set(call.getInt("ringWatchHours") ?? RingWatch.defaultHours, forKey: RingWatch.hoursKey)
         // Risveglio abituale in minuti dalla mezzanotte per il compito notturno; -1 = spento (docs/adr/0048).
         UserDefaults.standard.set(call.getInt("wakeMin") ?? -1, forKey: NightReadTask.wakeKey)
+        // Misura automatica della temperatura (docs/adr/0053) e orario abituale di coricarsi per il compito della notte.
+        UserDefaults.standard.set(call.getBool("autoTemperature") ?? false, forKey: RingCollector.autoTemperatureKey)
+        UserDefaults.standard.set(call.getInt("bedMin") ?? -1, forKey: NightTemperatureTask.bedKey)
+        // The language chosen in the app, for the texts the native code writes (docs/adr/0054).
+        if let language = call.getString("language") {
+            UserDefaults.standard.set(language, forKey: AppTexts.languageKey)
+        }
         RingWatch.reschedule()
         RingBackgroundTask.schedule()
         NightReadTask.schedule()
+        NightTemperatureTask.schedule()
         if alerts {
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
         }
@@ -341,12 +349,101 @@ enum NightReadTask {
             }
         }
         DispatchQueue.main.async {
-            RingCollector.shared.collect(source: "night", limit: 25) { saved in
+            // Lettura completa più la misura della temperatura (docs/adr/0053): il compito lungo ha il tempo per entrambe.
+            let temperature: RingCollector.TemperatureMode = RingCollector.autoTemperature ? .withRead : .none
+            RingCollector.shared.collect(source: "night", limit: temperature == .none ? 25 : 60, temperature: temperature) { saved in
                 guard saved else {
                     task.setTaskCompleted(success: false)
                     return
                 }
                 BackgroundChain.shared.run(source: "night", budget: 20) { _ in
+                    task.setTaskCompleted(success: true)
+                }
+            }
+        }
+    }
+}
+
+/// La temperatura della notte (docs/adr/0053, aggiornamento del 2 dicembre). L'anello non la registra da solo e un
+/// risveglio breve (circa 30 secondi) non basta per una misura, che restituisce zeri per circa 25 secondi. Un compito di
+/// elaborazione, che iOS concede con il telefono fermo e può durare minuti, misura soltanto, con un tetto di 60 secondi.
+/// Chiesto «non prima» di un'ora dopo il coricarsi abituale, poi ogni 90 minuti fino al risveglio abituale. Quando
+/// farlo girare lo decide iOS. Segue la lettura in background e la temperatura accesa in Impostazioni › Anello.
+enum NightTemperatureTask {
+    static let identifier = "com.ringlife.app.nighttemp"
+    static let bedKey = "ring.background.bedMin"
+    private static let afterBedMinutes = 60
+    private static let everyMinutes = 90
+    private static let limitSeconds: TimeInterval = 60
+    private static let chainSeconds: TimeInterval = 20
+
+    /// Da `AppDelegate`, prima che l'avvio finisca.
+    static func register() {
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: nil) { task in
+            guard let processing = task as? BGProcessingTask else {
+                task.setTaskCompleted(success: false)
+                return
+            }
+            handle(processing)
+        }
+    }
+
+    /// La finestra della notte in minuti del giorno: da un'ora dopo il coricarsi al risveglio. `nil` se manca un orario.
+    private static func window() -> (start: Int, end: Int)? {
+        let defaults = UserDefaults.standard
+        let bed = defaults.object(forKey: bedKey) == nil ? -1 : defaults.integer(forKey: bedKey)
+        let wake = defaults.object(forKey: NightReadTask.wakeKey) == nil ? -1 : defaults.integer(forKey: NightReadTask.wakeKey)
+        guard bed >= 0, wake >= 0 else { return nil }
+        return ((bed + afterBedMinutes) % 1440, wake)
+    }
+
+    /// Il minuto del giorno sta nella finestra, anche quando la finestra attraversa la mezzanotte.
+    static func inWindow(_ minute: Int, start: Int, end: Int) -> Bool {
+        return start <= end ? (minute >= start && minute < end) : (minute >= start || minute < end)
+    }
+
+    private static func minuteOfDay(_ date: Date) -> Int {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return (c.hour ?? 0) * 60 + (c.minute ?? 0)
+    }
+
+    /// Il prossimo giro: tra 90 minuti se cade ancora nella notte, altrimenti all'inizio della notte dopo.
+    static func nextBegin(after now: Date, start: Int, end: Int) -> Date {
+        let soon = now.addingTimeInterval(TimeInterval(everyMinutes * 60))
+        if inWindow(minuteOfDay(now), start: start, end: end), inWindow(minuteOfDay(soon), start: start, end: end) {
+            return soon
+        }
+        return NightReadTask.nextDate(minuteOfDay: start, after: now)
+    }
+
+    static func schedule(after now: Date = Date()) {
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
+        let interval = UserDefaults.standard.integer(forKey: RingBackgroundTask.intervalKey)
+        guard interval > 0, RingCollector.autoTemperature, !RingCollector.isUnlinked, let night = window() else { return }
+        let request = BGProcessingTaskRequest(identifier: identifier)
+        // La misura non ha bisogno della rete: i dati partono con la catena se c'è, altrimenti alla lettura dopo.
+        request.requiresNetworkConnectivity = false
+        request.requiresExternalPower = false
+        request.earliestBeginDate = nextBegin(after: now, start: night.start, end: night.end)
+        try? BGTaskScheduler.shared.submit(request)
+    }
+
+    private static func handle(_ task: BGProcessingTask) {
+        // Il giro dopo si chiede subito: anche se questo viene interrotto, la notte continua.
+        schedule()
+        task.expirationHandler = {
+            DispatchQueue.main.async {
+                RingCollector.shared.cancel(reason: "expired")
+                BackgroundChain.shared.expire()
+            }
+        }
+        DispatchQueue.main.async {
+            RingCollector.shared.collect(source: "nighttemp", limit: limitSeconds, temperature: .only) { saved in
+                guard saved else {
+                    task.setTaskCompleted(success: false)
+                    return
+                }
+                BackgroundChain.shared.run(source: "nighttemp", budget: chainSeconds) { _ in
                     task.setTaskCompleted(success: true)
                 }
             }
@@ -446,8 +543,8 @@ enum RingWatch {
         let hours = defaults.object(forKey: hoursKey) == nil ? defaultHours : defaults.integer(forKey: hoursKey)
         guard hours > 0 else { return }
         let content = UNMutableNotificationContent()
-        content.title = "Anello non letto da \(hours) ore"
-        content.body = "Apri RingLife con l'anello vicino al telefono, o controlla che sia carico."
+        content.title = AppTexts.ringNotReadTitle(hours: hours)
+        content.body = AppTexts.ringNotReadBody
         content.sound = .default
         content.userInfo = ["route": "/impostazioni/anello"]
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: TimeInterval(hours * 3600), repeats: false)

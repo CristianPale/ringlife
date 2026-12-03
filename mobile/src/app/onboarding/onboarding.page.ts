@@ -35,16 +35,18 @@ import {
 import { SettingsService } from '../settings/settings.service';
 import { formatHoursMinutes } from '../sonno/sonno.model';
 import { AlertsSettingsComponent } from '../avvisi/alerts-settings.component';
+import { t, tp } from '../i18n/i18n';
 
 /** I passi dell'assistente, nell'ordine (docs/adr/0022). */
 export const ONBOARDING_STEPS = ['benvenuto', 'server', 'bluetooth', 'anello', 'profilo', 'misure', 'avvisi', 'prova'] as const;
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
 
-const SEX_OPTIONS: readonly ChipOption[] = [
-  { code: 'male', label: 'Uomo' },
-  { code: 'female', label: 'Donna' },
-  { code: 'unspecified', label: 'Non indicato' },
-];
+const SEXES: readonly Sex[] = ['male', 'female', 'unspecified'];
+
+/** Built when read, so the labels follow the language (docs/adr/0054). */
+function sexOptions(): ChipOption[] {
+  return SEXES.map((code) => ({ code, label: t(`onboarding.profile.sex.${code}`) }));
+}
 
 const SLEEP_GOALS: readonly number[] = Array.from(
   { length: (SLEEP_GOAL_MAX - SLEEP_GOAL_MIN) / SLEEP_GOAL_STEP + 1 },
@@ -66,27 +68,21 @@ type Check = 'idle' | 'working' | 'ok' | 'failed';
       <main class="page">
         <header class="top">
           <app-logo [size]="28" [wordmark]="true"></app-logo>
-          <p class="progress" aria-live="polite">Passo {{ index() + 1 }} di {{ steps.length }}</p>
+          <p class="progress" aria-live="polite">{{ t('onboarding.progress', { step: index() + 1, total: steps.length }) }}</p>
         </header>
 
         @switch (step()) {
           @case ('benvenuto') {
-            <h1>Benvenuto</h1>
-            <p>
-              RingLife legge i dati del tuo anello e li trasforma in indici giornalieri: sonno, movimento e recupero,
-              confrontati con la tua media. I dati restano tra il tuo telefono e il tuo server di casa.
-            </p>
-            <p>Ci vogliono pochi minuti: collegheremo il server e l'anello, e faremo una prima lettura di prova.</p>
-            <p class="notice">
-              RingLife non è un dispositivo medico. Gli indici e i suggerimenti non sono diagnosi e non sostituiscono il
-              parere di un medico.
-            </p>
+            <h1>{{ t('onboarding.welcome.title') }}</h1>
+            <p>{{ t('onboarding.welcome.intro') }}</p>
+            <p>{{ t('onboarding.welcome.time') }}</p>
+            <p class="notice">{{ t('onboarding.welcome.notice') }}</p>
           }
           @case ('server') {
-            <h1>Il tuo server</h1>
-            <p>Il server di casa conserva lo storico e calcola gli indici.</p>
+            <h1>{{ t('onboarding.server.title') }}</h1>
+            <p>{{ t('onboarding.server.intro') }}</p>
             <label class="field">
-              <span class="field-label">Indirizzo del server</span>
+              <span class="field-label">{{ t('onboarding.server.address') }}</span>
               <input
                 #address
                 type="url"
@@ -94,83 +90,68 @@ type Check = 'idle' | 'working' | 'ok' | 'failed';
                 autocapitalize="none"
                 autocorrect="off"
                 spellcheck="false"
-                placeholder="https://ringlife.tuo-nome.ts.net"
+                [placeholder]="t('onboarding.server.placeholder')"
                 [value]="settings().serverUrl"
                 (change)="setServer(address)"
               />
             </label>
             @if (serverInvalid()) {
-              <p class="error" role="alert">L'indirizzo non è valido: deve cominciare con https:// o http://.</p>
+              <p class="error" role="alert">{{ t('onboarding.server.invalid') }}</p>
             }
             <button type="button" class="button" [disabled]="settings().serverUrl === '' || serverCheck() === 'working'" (click)="checkServer()">
-              Controlla il server
+              {{ t('onboarding.server.check') }}
             </button>
             @switch (serverCheck()) {
               @case ('ok') {
-                <p class="ok" role="status">Il server risponde.</p>
+                <p class="ok" role="status">{{ t('onboarding.server.ok') }}</p>
               }
               @case ('failed') {
-                <p class="error" role="alert">
-                  Il server non risponde. Controlla l'indirizzo e che il telefono sia sulla rete di casa o collegato a
-                  Tailscale.
-                </p>
+                <p class="error" role="alert">{{ t('onboarding.server.failed') }}</p>
               }
             }
             @if (paired()) {
-              <p class="ok" role="status">Questo telefono è collegato al server.</p>
+              <p class="ok" role="status">{{ t('onboarding.server.paired') }}</p>
             } @else {
               <label class="field">
-                <span class="field-label">Segreto di registrazione</span>
+                <span class="field-label">{{ t('onboarding.server.secret') }}</span>
                 <input #secret type="password" autocapitalize="none" autocorrect="off" spellcheck="false" />
               </label>
-              <p class="hint">È la password che hai scelto nelle impostazioni dell'app RingLife sul server.</p>
+              <p class="hint">{{ t('onboarding.server.secretHint') }}</p>
               @if (pairError()) {
                 <p class="error" role="alert">{{ pairError() }}</p>
               }
-              <button type="button" class="button" [disabled]="pairing()" (click)="pair(secret)">Collega questo telefono</button>
+              <button type="button" class="button" [disabled]="pairing()" (click)="pair(secret)">{{ t('onboarding.server.pair') }}</button>
             }
           }
           @case ('bluetooth') {
-            <h1>Bluetooth</h1>
-            <p>
-              L'app parla con l'anello via Bluetooth. Il telefono ti chiederà il permesso: tocca «Consenti» nella
-              finestra che compare.
-            </p>
+            <h1>{{ t('onboarding.bluetooth.title') }}</h1>
+            <p>{{ t('onboarding.bluetooth.intro') }}</p>
             <button type="button" class="button" [disabled]="bluetoothCheck() === 'working'" (click)="askBluetooth()">
-              {{ bluetoothCheck() === 'working' ? 'Aspetto la tua risposta…' : bluetoothState() === null ? 'Consenti il Bluetooth' : 'Controlla di nuovo' }}
+              {{ bluetoothCheck() === 'working' ? t('onboarding.bluetooth.waiting') : bluetoothState() === null ? t('onboarding.bluetooth.allow') : t('onboarding.bluetooth.recheck') }}
             </button>
             @switch (bluetoothState()) {
               @case ('granted') {
-                <p class="ok" role="status">Permesso dato e Bluetooth acceso.</p>
+                <p class="ok" role="status">{{ t('onboarding.bluetooth.granted') }}</p>
               }
               @case ('denied') {
-                <p class="error" role="alert">
-                  Il permesso è negato. Apri le impostazioni dell'app, consenti il Bluetooth, poi torna qui e tocca
-                  «Controlla di nuovo».
-                </p>
-                <button type="button" class="button" (click)="openBluetoothSettings('denied')">Apri le impostazioni</button>
+                <p class="error" role="alert">{{ t('onboarding.bluetooth.denied') }}</p>
+                <button type="button" class="button" (click)="openBluetoothSettings('denied')">{{ t('onboarding.bluetooth.openSettings') }}</button>
               }
               @case ('off') {
-                <p class="error" role="alert">
-                  Il Bluetooth è spento. Accendilo dal Centro di controllo o dalle impostazioni, poi tocca «Controlla di
-                  nuovo».
-                </p>
-                <button type="button" class="button" (click)="openBluetoothSettings('off')">Apri le impostazioni</button>
+                <p class="error" role="alert">{{ t('onboarding.bluetooth.off') }}</p>
+                <button type="button" class="button" (click)="openBluetoothSettings('off')">{{ t('onboarding.bluetooth.openSettings') }}</button>
               }
             }
           }
           @case ('anello') {
-            <h1>Il tuo anello</h1>
-            <p>
-              Tieni l'anello carico e vicino al telefono. Se l'hai usato con un'altra app (per esempio l'app del produttore), rimuovilo
-              da lì e chiudila: l'anello parla con un solo telefono alla volta.
-            </p>
+            <h1>{{ t('onboarding.ring.title') }}</h1>
+            <p>{{ t('onboarding.ring.intro') }}</p>
             <button type="button" class="button" [disabled]="ringCheck() === 'working'" (click)="testRing()">
-              {{ ringCheck() === 'working' ? 'Cerco l\\'anello…' : 'Cerca l\\'anello' }}
+              {{ ringCheck() === 'working' ? t('onboarding.ring.searching') : t('onboarding.ring.search') }}
             </button>
             @switch (ringCheck()) {
               @case ('ok') {
-                <p class="ok" role="status">Anello trovato. Batteria {{ ringBattery() }}%.</p>
+                <p class="ok" role="status">{{ t('onboarding.ring.found', { percent: ringBattery() }) }}</p>
               }
               @case ('failed') {
                 <p class="error" role="alert">{{ ringError() }}</p>
@@ -178,31 +159,31 @@ type Check = 'idle' | 'working' | 'ok' | 'failed';
             }
           }
           @case ('profilo') {
-            <h1>Di te e dei tuoi obiettivi</h1>
-            <p>Servono a stimare le calorie e a confrontare il tuo sonno con un obiettivo. I campi del profilo sono facoltativi.</p>
-            <h2>Profilo</h2>
+            <h1>{{ t('onboarding.profile.title') }}</h1>
+            <p>{{ t('onboarding.profile.intro') }}</p>
+            <h2>{{ t('onboarding.profile.heading') }}</h2>
             <app-chip-group
               variant="segment"
-              label="Sesso"
-              [options]="sexOptions"
+              [label]="t('onboarding.profile.sex')"
+              [options]="sexOptions()"
               [selected]="[settings().profile.sex]"
               (changed)="setSex($event)"
             ></app-chip-group>
             <label class="field">
-              <span class="field-label">Anno di nascita</span>
+              <span class="field-label">{{ t('onboarding.profile.birthYear') }}</span>
               <input #birth type="number" inputmode="numeric" [attr.min]="birthMin" [attr.max]="birthMax" [value]="settings().profile.birthYear ?? ''" (change)="setNumber('birthYear', birth)" />
             </label>
             <label class="field">
-              <span class="field-label">Altezza (cm)</span>
+              <span class="field-label">{{ t('onboarding.profile.height') }}</span>
               <input #height type="number" inputmode="numeric" [attr.min]="heightMin" [attr.max]="heightMax" [value]="settings().profile.heightCm ?? ''" (change)="setNumber('heightCm', height)" />
             </label>
             <label class="field">
-              <span class="field-label">Peso (kg)</span>
+              <span class="field-label">{{ t('onboarding.profile.weight') }}</span>
               <input #weight type="number" inputmode="decimal" [attr.min]="weightMin" [attr.max]="weightMax" [value]="settings().profile.weightKg ?? ''" (change)="setNumber('weightKg', weight)" />
             </label>
-            <h2>Obiettivi e orari</h2>
+            <h2>{{ t('onboarding.profile.goalsHeading') }}</h2>
             <label class="field">
-              <span class="field-label">Sonno che vuoi fare</span>
+              <span class="field-label">{{ t('onboarding.profile.sleepGoal') }}</span>
               <select #goal (change)="setSleepGoal(goal.value)">
                 @for (minutes of sleepGoals; track minutes) {
                   <option [value]="minutes" [selected]="minutes === settings().sleepGoalMin">{{ hours(minutes) }}</option>
@@ -210,70 +191,66 @@ type Check = 'idle' | 'working' | 'ok' | 'failed';
               </select>
             </label>
             <label class="field">
-              <span class="field-label">Passi al giorno</span>
+              <span class="field-label">{{ t('onboarding.profile.steps') }}</span>
               <input #steps type="number" inputmode="numeric" [attr.min]="stepsMin" [attr.max]="stepsMax" [value]="settings().stepsGoal" (change)="setSteps(steps)" />
             </label>
             <label class="field">
-              <span class="field-label">Di solito vai a letto alle</span>
+              <span class="field-label">{{ t('onboarding.profile.bedtime') }}</span>
               <input #bed type="time" [value]="settings().bedtime" (change)="setTime('bedtime', bed)" />
             </label>
             <label class="field">
-              <span class="field-label">Di solito ti svegli alle</span>
+              <span class="field-label">{{ t('onboarding.profile.wakeTime') }}</span>
               <input #wake type="time" [value]="settings().wakeTime" (change)="setTime('wakeTime', wake)" />
             </label>
           }
           @case ('misure') {
-            <h1>Le misure dell'anello</h1>
-            <p>L'anello misura da solo durante il giorno e la notte. Più misure danno indici migliori e consumano più batteria.</p>
+            <h1>{{ t('onboarding.measures.title') }}</h1>
+            <p>{{ t('onboarding.measures.intro') }}</p>
             <label class="field">
-              <span class="field-label">Battito: una misura ogni</span>
+              <span class="field-label">{{ t('onboarding.measures.hr') }}</span>
               <select #interval (change)="setInterval(interval.value)">
                 @for (minutes of hrIntervals; track minutes) {
-                  <option [value]="minutes" [selected]="minutes === settings().ring.hrIntervalMin">{{ minutes }} {{ minutes === 1 ? 'minuto' : 'minuti' }}</option>
+                  <option [value]="minutes" [selected]="minutes === settings().ring.hrIntervalMin">{{ tp('onboarding.measures.minutes', minutes) }}</option>
                 }
               </select>
             </label>
             <app-switch-row
-              label="Stress"
-              description="Una stima di quanto è stata tesa la giornata."
+              [label]="t('onboarding.measures.stress')"
+              [description]="t('onboarding.measures.stressDescription')"
               [checked]="settings().ring.stress"
               (toggled)="setRing({ stress: $event })"
             ></app-switch-row>
             <app-switch-row
-              label="Ossigeno nel sangue (SpO2)"
-              description="Misurato soprattutto di notte, per il respiro notturno."
+              [label]="t('onboarding.measures.spo2')"
+              [description]="t('onboarding.measures.spo2Description')"
               [checked]="settings().ring.spo2"
               (toggled)="setRing({ spo2: $event })"
             ></app-switch-row>
             <app-switch-row
-              label="Variabilità del battito (HRV)"
-              description="Quanto varia il tempo tra un battito e l'altro: misura il recupero. Soprattutto di notte."
+              [label]="t('onboarding.measures.hrv')"
+              [description]="t('onboarding.measures.hrvDescription')"
               [checked]="settings().ring.hrv"
               (toggled)="setRing({ hrv: $event })"
             ></app-switch-row>
             <app-switch-row
-              label="Temperatura"
-              description="Temperatura della pelle del dito. Conta solo quanto si scosta dalla tua media."
+              [label]="t('onboarding.measures.temperature')"
+              [description]="t('onboarding.measures.temperatureDescription')"
               [checked]="settings().ring.temperature"
               (toggled)="setRing({ temperature: $event })"
             ></app-switch-row>
-            <p class="hint">Le scelte si scrivono sull'anello durante la prima lettura.</p>
+            <p class="hint">{{ t('onboarding.measures.hint') }}</p>
           }
           @case ('avvisi') {
             <!-- Avvisi (docs/adr/0045): i predefiniti, con ore silenziose e soglie proposte dagli Obiettivi. -->
-            <h1>Avvisi</h1>
-            <p>
-              RingLife ti avvisa quando un valore è lontano dal tuo solito, o se l'anello non viene letto. Questi sono i
-              predefiniti, con le ore silenziose e le soglie calcolate dai tuoi obiettivi: cambiali qui o più tardi in
-              Impostazioni › Notifiche.
-            </p>
+            <h1>{{ t('onboarding.alerts.title') }}</h1>
+            <p>{{ t('onboarding.alerts.intro') }}</p>
             <app-alerts-settings [wizard]="true"></app-alerts-settings>
           }
           @case ('prova') {
-            <h1>Prima lettura</h1>
-            <p>Leggiamo l'anello e inviamo i dati al server, per controllare che tutto il percorso funzioni.</p>
+            <h1>{{ t('onboarding.test.title') }}</h1>
+            <p>{{ t('onboarding.test.intro') }}</p>
             <button type="button" class="button" [disabled]="sync.syncing()" (click)="runSync()">
-              {{ sync.syncing() ? 'Sto leggendo…' : 'Sincronizza ora' }}
+              {{ sync.syncing() ? t('onboarding.test.reading') : t('onboarding.test.syncNow') }}
             </button>
             @if (sync.ringError(); as message) {
               <p class="error" role="alert">{{ message }}</p>
@@ -282,20 +259,20 @@ type Check = 'idle' | 'working' | 'ok' | 'failed';
               <p class="error" role="alert">{{ uploadText(error) }}</p>
             }
             @if (syncOk()) {
-              <p class="ok" role="status">Tutto a posto: {{ syncSummary() }}</p>
+              <p class="ok" role="status">{{ t('onboarding.test.ok', { summary: syncSummary() }) }}</p>
             }
           }
         }
 
-        <nav class="actions" aria-label="Passi">
+        <nav class="actions" [attr.aria-label]="t('onboarding.nav')">
           @if (index() > 0) {
-            <button type="button" class="button secondary" (click)="back()">Indietro</button>
+            <button type="button" class="button secondary" (click)="back()">{{ t('onboarding.back') }}</button>
           }
           @if (step() === 'prova') {
-            <button type="button" class="button primary" [disabled]="!canContinue()" (click)="finish()">Entra in RingLife</button>
+            <button type="button" class="button primary" [disabled]="!canContinue()" (click)="finish()">{{ t('onboarding.enter') }}</button>
           } @else {
             <button type="button" class="button primary" [disabled]="!canContinue()" (click)="next()">
-              {{ step() === 'benvenuto' ? 'Inizia' : 'Continua' }}
+              {{ step() === 'benvenuto' ? t('onboarding.start') : t('onboarding.continue') }}
             </button>
           }
         </nav>
@@ -316,6 +293,8 @@ export class OnboardingPage {
   private readonly service = inject(SettingsService);
   protected readonly sync = inject(RingSyncService);
 
+  protected readonly t = t;
+  protected readonly tp = tp;
   protected readonly steps = ONBOARDING_STEPS;
   protected readonly settings = this.service.settings;
   protected readonly paired = this.credentials.paired;
@@ -336,7 +315,7 @@ export class OnboardingPage {
   /** La prova di sincronizzazione è stata lanciata da questo assistente. */
   private readonly syncTried = signal(false);
 
-  protected readonly sexOptions = SEX_OPTIONS;
+  protected readonly sexOptions = computed(sexOptions);
   protected readonly sleepGoals = SLEEP_GOALS;
   protected readonly hrIntervals = HR_INTERVALS;
   protected readonly birthMin = BIRTH_YEAR_MIN;
@@ -372,13 +351,13 @@ export class OnboardingPage {
   protected readonly hint = computed(() => {
     switch (this.step()) {
       case 'server':
-        return 'Collega il telefono al server per continuare.';
+        return t('onboarding.hint.server');
       case 'bluetooth':
-        return 'Consenti il Bluetooth per continuare.';
+        return t('onboarding.hint.bluetooth');
       case 'anello':
-        return "Trova l'anello per continuare.";
+        return t('onboarding.hint.ring');
       case 'prova':
-        return 'Per entrare serve una lettura riuscita.';
+        return t('onboarding.hint.test');
       default:
         return '';
     }
@@ -429,7 +408,7 @@ export class OnboardingPage {
 
   protected async pair(secret: HTMLInputElement): Promise<void> {
     if (secret.value.trim() === '') {
-      this.pairError.set('Inserisci il segreto di registrazione.');
+      this.pairError.set(t('onboarding.server.secretMissing'));
       return;
     }
     this.pairing.set(true);
@@ -560,7 +539,16 @@ export class OnboardingPage {
     if (!last) {
       return '';
     }
-    const battery = last.battery === null ? '' : `batteria ${last.battery}%, `;
-    return `${battery}${syncedText(last.at, new Date()).toLowerCase()}. ${this.sync.pending() === 0 ? 'Nessun dato in attesa.' : `${formatThousands(this.sync.pending())} dati in attesa di invio.`}`;
+    const pendingCount = this.sync.pending();
+    const pending =
+      pendingCount === 0
+        ? t('onboarding.test.nothingPending')
+        : tp('onboarding.test.pending', pendingCount, { count: formatThousands(pendingCount) });
+    // Only the first letter: an English month name («on 3 December») keeps its capital.
+    const text = syncedText(last.at, new Date());
+    const synced = text.charAt(0).toLowerCase() + text.slice(1);
+    return last.battery === null
+      ? t('onboarding.test.summary', { synced, pending })
+      : t('onboarding.test.summaryBattery', { percent: last.battery, synced, pending });
   }
 }

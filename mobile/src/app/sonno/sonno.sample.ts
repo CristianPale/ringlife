@@ -13,9 +13,11 @@ import {
   formatHoursMinutes,
   regularity,
   sleepScore,
+  sleepSignalLabel,
   totalsByStage,
 } from './sonno.model';
 import { bodyRows, stageRows } from './sonno.rows';
+import { dateFormat, t } from '../i18n/i18n';
 
 /** Notte SINTETICA: a letto alle 23:40, in piedi alle 06:17 (6 h 37), 5 h 52 di sonno. */
 const PARTS: readonly (readonly [SleepStage, number])[] = [
@@ -67,11 +69,11 @@ function historySeries(days: number, last: number): number[] {
   return [...earlier, last];
 }
 
-function entry(id: SleepSignalId, label: string, score: number, valueText: string, baselineText?: string) {
+function entry(id: SleepSignalId, score: number, valueText: string, baselineText?: string) {
   const glossary: { fullName?: string; help: string } = GLOSSARY[id];
   return {
     id,
-    label,
+    label: sleepSignalLabel(id),
     weight: SLEEP_WEIGHTS[id],
     score,
     zone: zoneForScore(score),
@@ -86,42 +88,65 @@ const totals = totalsByStage(segments);
 const asleep = asleepMinutes(segments);
 const bedMin = asleep + totals.awake;
 
-const signals = [
-  entry('sleep-duration', 'Durata', 55, formatHoursMinutes(asleep), 'Il tuo obiettivo: 8 h 00'),
-  entry('sleep-efficiency', 'Efficienza', 80, `${Math.round(efficiency(segments) * 100)}%`),
-  entry('sleep-deep', 'Profondo', 65, formatHoursMinutes(totals.deep), `${Math.round((totals.deep / asleep) * 100)}% del sonno`),
-  entry('sleep-rem', 'REM', 55, formatHoursMinutes(totals.rem), `${Math.round((totals.rem / asleep) * 100)}% del sonno`),
-  entry('sleep-awakenings', 'Risvegli', 70, `${awakeningCount(segments)} · ${totals.awake} min svegli`),
-  entry('sleep-regularity', 'Regolarità', regularityResult.score, `${regularityResult.score} su 100`),
-  entry('sleep-min-hr', 'Battito minimo', 70, '49 bpm', 'La tua media: 51 bpm'),
-] as const;
+const share = (minutes: number) => t('sonno.readout.share', { percent: Math.round((minutes / asleep) * 100) });
+
+/** I sette segnali d'esempio, scritti nella lingua di adesso. */
+function signals() {
+  return [
+    entry('sleep-duration', 55, formatHoursMinutes(asleep), t('sonno.goal', { goal: formatHoursMinutes(480) })),
+    entry('sleep-efficiency', 80, `${Math.round(efficiency(segments) * 100)}%`),
+    entry('sleep-deep', 65, formatHoursMinutes(totals.deep), share(totals.deep)),
+    entry('sleep-rem', 55, formatHoursMinutes(totals.rem), share(totals.rem)),
+    entry('sleep-awakenings', 70, t('sonno.readout.awakenings', { count: awakeningCount(segments), awake: totals.awake })),
+    entry('sleep-regularity', regularityResult.score, t('sonno.readout.outOf100', { score: regularityResult.score })),
+    entry('sleep-min-hr', 70, '49 bpm', t('sonno.readout.average', { value: 51 })),
+  ] as const;
+}
 
 const sampleAwakenings = awakeningCount(segments);
 
-export const SONNO_SAMPLE: SonnoData = {
-  wakeDate: new Date('2026-11-03T08:00:00+01:00'),
-  segments,
-  bedTime: '23:40',
-  wakeTime: '06:17',
-  value: sleepScore(signals),
-  indexDeviation: -1.7,
-  indexRange: { low: 68, high: 80 },
-  stageRows: stageRows(segments, sampleAwakenings, { deep: -2.0, rem: -0.5, light: 0.7, awake: 1.0 }),
-  bodyRows: bodyRows({ minHr: 49, hrv: 38, tempDeviation: 0.2, spo2: 96 }, { minHr: 0.6, hrv: -1.8, temp: 0.8, spo2: -0.4 }),
-  nights: [
-    ['mer', 495],
-    ['gio', 527],
-    ['ven', 454],
-    ['sab', 500],
-    ['dom', 540],
-    ['lun', 467],
-    ['mar', asleep],
-  ].map(([label, minutes]) => ({ label: label as string, minutes: minutes as number })),
-  signals,
-  regularity: regularityResult,
-  regularityHistory: historySeries(90, regularityResult.score),
-  debtMin: 250,
-  source: 'esempio',
-};
+/** Minuti di sonno delle ultime 7 notti, dal mercoledì 28 ottobre al martedì 3 novembre (giorno del risveglio). */
+const NIGHT_MINUTES: readonly (readonly [string, number])[] = [
+  ['2026-10-28', 495],
+  ['2026-10-29', 527],
+  ['2026-10-30', 454],
+  ['2026-10-31', 500],
+  ['2026-11-01', 540],
+  ['2026-11-02', 467],
+  ['2026-11-03', asleep],
+];
+
+const REGULARITY_HISTORY = historySeries(90, regularityResult.score);
+
+/**
+ * Il dettaglio Sonno d'esempio. È una funzione, non una costante: i testi seguono la lingua scelta, anche quando cambia
+ * con l'app aperta (docs/adr/0054).
+ */
+export function sonnoSample(): SonnoData {
+  const list = signals();
+  return {
+    wakeDate: new Date('2026-11-03T08:00:00+01:00'),
+    segments,
+    bedTime: '23:40',
+    wakeTime: '06:17',
+    value: sleepScore(list),
+    indexDeviation: -1.7,
+    indexRange: { low: 68, high: 80 },
+    stageRows: stageRows(segments, sampleAwakenings, { deep: -2.0, rem: -0.5, light: 0.7, awake: 1.0 }),
+    bodyRows: bodyRows({ minHr: 49, hrv: 38, tempDeviation: 0.2, spo2: 96 }, { minHr: 0.6, hrv: -1.8, temp: 0.8, spo2: -0.4 }),
+    // Giorno della settimana abbreviato, come dal server: «mer», «gio»…
+    nights: NIGHT_MINUTES.map(([day, minutes]) => ({
+      label: dateFormat({ weekday: 'short', timeZone: 'Europe/Rome' })
+        .format(new Date(`${day}T12:00:00Z`))
+        .replace('.', ''),
+      minutes,
+    })),
+    signals: list,
+    regularity: regularityResult,
+    regularityHistory: REGULARITY_HISTORY,
+    debtMin: 250,
+    source: 'esempio',
+  };
+}
 
 export const SONNO_BED_MINUTES = bedMin;

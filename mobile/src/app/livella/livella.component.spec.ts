@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Direction } from './livella';
 import { LivellaComponent } from './livella.component';
+import { setLanguage } from '../i18n/language';
 
 function render(inputs: { deviation: number | null; direction?: Direction; labels?: { low: string; high: string } | null; description?: string | null }) {
   const fixture = TestBed.createComponent(LivellaComponent);
@@ -51,5 +52,17 @@ describe('LivellaComponent', () => {
     const texts = Array.from(root.querySelectorAll('text')).map((t) => t.textContent);
     expect(texts).toEqual(['66', 'il tuo solito', '82']);
     expect(root.querySelector('svg')?.getAttribute('height')).toBe('34');
+  });
+});
+
+describe('LivellaComponent in English', () => {
+  afterEach(() => setLanguage('it'));
+
+  it('says the standing and the usual band in English', () => {
+    setLanguage('en');
+    const root = render({ deviation: 0, labels: { low: '66', high: '82' }, description: '38 milliseconds' });
+    expect(Array.from(root.querySelectorAll('text')).map((t) => t.textContent)).toEqual(['66', 'your usual', '82']);
+    expect(root.querySelector('svg')?.getAttribute('aria-label')).toBe('As usual, 38 milliseconds');
+    expect(render({ deviation: null }).querySelector('svg')?.getAttribute('aria-label')).toBe('Calibrating');
   });
 });

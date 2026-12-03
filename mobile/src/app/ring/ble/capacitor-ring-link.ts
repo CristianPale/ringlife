@@ -4,6 +4,7 @@ import { Preferences } from '@capacitor/preferences';
 import { RingDeviceInfo, decodeDeviceText } from '../ring-device.model';
 import { RingError, RingErrorCode } from '../ring-source';
 import { RingChannel, RingLink } from './ring-link';
+import { t } from '../../i18n/i18n';
 
 /** UUID del protocollo (docs/protocol.md): sono gli stessi su ogni R09, non sono dati personali. */
 const COMMAND_SERVICE = '6e40fff0-b5a3-f393-e0a9-e50e24dcca9e';
@@ -175,10 +176,10 @@ export class CapacitorRingLink extends RingLink {
     this.abort = { promise, fire };
     try {
       if (!this.initialized) {
-        await bounded(this.ble.initialize(), CALL_TIMEOUT_MS, 'Bluetooth non pronto');
+        await bounded(this.ble.initialize(), CALL_TIMEOUT_MS, t('ring.detail.bluetoothNotReady'));
         this.initialized = true;
       }
-      if (!(await bounded(this.ble.isEnabled(), CALL_TIMEOUT_MS, 'Bluetooth non pronto'))) {
+      if (!(await bounded(this.ble.isEnabled(), CALL_TIMEOUT_MS, t('ring.detail.bluetoothNotReady')))) {
         throw new RingError('bluetooth_off');
       }
       const id = await this.open(session, onLost);
@@ -186,12 +187,12 @@ export class CapacitorRingLink extends RingLink {
       await bounded(
         this.ble.startNotifications(id, COMMAND_SERVICE, COMMAND_NOTIFY, (v) => onNotify('command', bytes(v))),
         CALL_TIMEOUT_MS,
-        'notifiche non attivate',
+        t('ring.detail.notifications'),
       );
       await bounded(
         this.ble.startNotifications(id, BIG_SERVICE, BIG_NOTIFY, (v) => onNotify('big', bytes(v))),
         CALL_TIMEOUT_MS,
-        'notifiche non attivate',
+        t('ring.detail.notifications'),
       );
     } catch (error) {
       await this.disconnect();
@@ -241,9 +242,9 @@ export class CapacitorRingLink extends RingLink {
     this.stopIfCancelled(session);
     if (attached || found) {
       const detail = failure && failure.message !== failure.code ? `: ${failure.message}` : '';
-      throw new RingError('connection_timeout', `collegamento non riuscito${detail}`);
+      throw new RingError('connection_timeout', t('ring.detail.connectFailed', { detail }));
     }
-    throw new RingError('ring_not_found', heard.length > 0 ? 'nessun anello scelto' : `non visto in ${SCAN_MS / 1000} s di ricerca`);
+    throw new RingError('ring_not_found', heard.length > 0 ? t('ring.detail.noRingChosen') : t('ring.detail.notSeen', { seconds: SCAN_MS / 1000 }));
   }
 
   /**
@@ -265,7 +266,7 @@ export class CapacitorRingLink extends RingLink {
       return this.chosen;
     }
     const rings = [...heard].sort((a, b) => (b.rssi ?? -999) - (a.rssi ?? -999));
-    const chosen = await bounded(this.choose({ rings, replacing: known !== null }), CHOOSE_TIMEOUT_MS + GRACE_MS, 'scelta').catch(() => null);
+    const chosen = await bounded(this.choose({ rings, replacing: known !== null }), CHOOSE_TIMEOUT_MS + GRACE_MS, t('ring.detail.choice')).catch(() => null);
     this.chosen = rings.some((r) => r.id === chosen) ? chosen : null;
     return this.chosen;
   }
@@ -295,7 +296,7 @@ export class CapacitorRingLink extends RingLink {
   }
 
   private async knownToSystem(id: string): Promise<boolean> {
-    const devices = await bounded(this.ble.getDevices([id]), CALL_TIMEOUT_MS, 'elenco').catch(() => [] as BleDevice[]);
+    const devices = await bounded(this.ble.getDevices([id]), CALL_TIMEOUT_MS, t('ring.detail.list')).catch(() => [] as BleDevice[]);
     return devices.some((d) => d.deviceId === id);
   }
 
@@ -311,18 +312,18 @@ export class CapacitorRingLink extends RingLink {
       await bounded(
         this.abort ? Promise.race([connecting, this.abort.promise]) : connecting,
         CONNECT_TIMEOUT_MS + GRACE_MS,
-        'collegamento senza risposta',
+        t('ring.detail.connectNoReply'),
       );
     } catch (error) {
       // Annulla un collegamento rimasto in sospeso; se non c'è, non fa niente.
-      await bounded(this.ble.disconnect(id), CALL_TIMEOUT_MS, 'scollegamento').catch(() => undefined);
+      await bounded(this.ble.disconnect(id), CALL_TIMEOUT_MS, t('ring.detail.disconnect')).catch(() => undefined);
       throw error;
     } finally {
       this.pendingId = null;
     }
     if (session !== this.session) {
       // Annullato mentre si collegava: l'anello torna libero subito.
-      await bounded(this.ble.disconnect(id), CALL_TIMEOUT_MS, 'scollegamento').catch(() => undefined);
+      await bounded(this.ble.disconnect(id), CALL_TIMEOUT_MS, t('ring.detail.disconnect')).catch(() => undefined);
       throw new RingError('cancelled');
     }
     this.deviceId = id;
@@ -352,7 +353,7 @@ export class CapacitorRingLink extends RingLink {
   }
 
   private connectedTo(services: string[]): Promise<BleDevice[]> {
-    return bounded(this.ble.getConnectedDevices(services), CALL_TIMEOUT_MS, 'elenco').catch(() => [] as BleDevice[]);
+    return bounded(this.ble.getConnectedDevices(services), CALL_TIMEOUT_MS, t('ring.detail.list')).catch(() => [] as BleDevice[]);
   }
 
   /**
@@ -373,7 +374,7 @@ export class CapacitorRingLink extends RingLink {
             if (heard.has(id)) {
               return;
             }
-            heard.set(id, { id, name: result.localName ?? result.device.name ?? 'Anello', rssi: result.rssi ?? null });
+            heard.set(id, { id, name: result.localName ?? result.device.name ?? t('ring.defaultName'), rssi: result.rssi ?? null });
             if (id === known) {
               resolve();
             } else if (heard.size === 1) {
@@ -382,7 +383,7 @@ export class CapacitorRingLink extends RingLink {
             }
           }),
           CALL_TIMEOUT_MS,
-          'ricerca',
+          t('ring.detail.scan'),
         ).catch(reject);
       });
     } catch (error) {
@@ -393,7 +394,7 @@ export class CapacitorRingLink extends RingLink {
     } finally {
       clearTimeout(timer);
       this.stopScan = null;
-      await bounded(this.ble.stopLEScan(), CALL_TIMEOUT_MS, 'ricerca').catch(() => undefined);
+      await bounded(this.ble.stopLEScan(), CALL_TIMEOUT_MS, t('ring.detail.scan')).catch(() => undefined);
     }
     return [...heard.values()];
   }
@@ -407,7 +408,7 @@ export class CapacitorRingLink extends RingLink {
     if (!id) {
       throw new RingError('unknown');
     }
-    const known = await bounded(this.ble.getDevices([id]), CALL_TIMEOUT_MS, 'nome non letto').catch(() => [] as BleDevice[]);
+    const known = await bounded(this.ble.getDevices([id]), CALL_TIMEOUT_MS, t('ring.detail.nameNotRead')).catch(() => [] as BleDevice[]);
     return {
       name: known[0]?.name || null,
       firmware: await this.readText(id, FIRMWARE_REVISION),
@@ -421,7 +422,7 @@ export class CapacitorRingLink extends RingLink {
       const view = await bounded(
         this.ble.read(id, DEVICE_INFO_SERVICE, characteristic, { timeout: CALL_TIMEOUT_MS }),
         CALL_TIMEOUT_MS + GRACE_MS,
-        'Device Information non letto',
+        t('ring.detail.deviceInfoNotRead'),
       );
       return decodeDeviceText(bytes(view));
     } catch {
@@ -439,7 +440,7 @@ export class CapacitorRingLink extends RingLink {
       await bounded(
         this.ble.writeWithoutResponse(id, service, characteristic, new DataView(data.buffer, data.byteOffset, data.byteLength)),
         CALL_TIMEOUT_MS,
-        'scrittura senza risposta',
+        t('ring.detail.writeNoReply'),
       );
     } catch (error) {
       throw toRingError(error);
@@ -459,11 +460,11 @@ export class CapacitorRingLink extends RingLink {
     this.abort?.fire();
     this.abort = null;
     if (pending && pending !== id) {
-      await bounded(this.ble.disconnect(pending), CALL_TIMEOUT_MS, 'scollegamento').catch(() => undefined);
+      await bounded(this.ble.disconnect(pending), CALL_TIMEOUT_MS, t('ring.detail.disconnect')).catch(() => undefined);
     }
     if (id) {
       // Già scollegato, o il plugin non risponde: in entrambi i casi si va avanti.
-      await bounded(this.ble.disconnect(id), CALL_TIMEOUT_MS, 'scollegamento').catch(() => undefined);
+      await bounded(this.ble.disconnect(id), CALL_TIMEOUT_MS, t('ring.detail.disconnect')).catch(() => undefined);
     }
   }
 

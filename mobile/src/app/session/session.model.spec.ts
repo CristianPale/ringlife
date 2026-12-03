@@ -1,4 +1,5 @@
-import { breathPhase, formatElapsed, sessionStats } from './session.model';
+import { breathPhase, formatElapsed, sessionName, sessionStats } from './session.model';
+import { setLanguage } from '../i18n/language';
 
 describe('session model', () => {
   it('breathes in for 4 seconds and out for 6, opening and closing the circle', () => {
@@ -24,5 +25,15 @@ describe('session model', () => {
   it('writes elapsed time as minutes and seconds', () => {
     expect(formatElapsed(65_400)).toBe('1:05');
     expect(formatElapsed(-5)).toBe('0:00');
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('names the sessions in English', () => {
+      setLanguage('en');
+      expect(sessionName('respirazione')).toBe('Guided breathing');
+      expect(sessionName('allenamento')).toBe('Workout');
+    });
   });
 });

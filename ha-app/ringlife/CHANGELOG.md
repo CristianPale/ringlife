@@ -8,6 +8,20 @@ Una sola versione per l'app sull'iPhone e per il server di casa (l'app di Home A
 
 ### Correzioni
 
+## 1.3.0 — 3 dicembre 2026
+
+### Novità
+
+- Energia prevista: in Oggi il giro delle 24 ore mostra come cambia la tua energia oggi, dal risveglio a quando ti corichi, con il calo e il picco. Sotto il giro una riga dice l'energia di adesso e il prossimo calo o picco. È una stima dal sonno delle ultime notti, dal tuo ritmo, dal Recupero e dalla caffeina, non una misura.
+- Oggi: scorri il dito sull'anello del giro per leggere l'ora e cosa c'è in quel punto (energia prevista, sonno, finestra caffeina). Il tocco al centro apre ancora il Recupero.
+- Registra › Energia: dici come ti senti da 1 a 5, e la pagina del plugin confronta le tue risposte con la previsione.
+- Impostazioni › Lingua, in fondo all'elenco: Sistema, Italiano o English. Sistema segue la lingua del telefono. In inglese sono tutte le schermate dell'app e i testi del server (plugin, avvisi, notifiche, report per il medico); date e numeri seguono la lingua scelta. In inglese anche le notifiche dell'anello (batteria, «Anello non letto») e le risposte dell'azione di Comandi; i testi dei permessi e il nome dell'azione seguono la lingua del telefono. In inglese anche la Guida. Le entità di Home Assistant restano in italiano.
+
+### Correzioni
+
+- Temperatura: l'anello non la registra da solo, quindi ora RingLife gli fa fare una misura dopo le letture con l'app aperta, al massimo ogni 30 minuti, e di notte con un compito in background, circa ogni ora e mezza da un'ora dopo il tuo orario di coricarsi al risveglio, quando iOS lo permette. I valori vanno al server e servono alla temperatura della notte e ai segnali di affaticamento.
+- Oggi: scorrere il dito sull'anello del giro non fa più partire l'aggiornamento della pagina.
+
 ## 1.2.1 — 29 novembre 2026
 
 ### Correzioni

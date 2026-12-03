@@ -1,4 +1,5 @@
 import { Component, computed, input } from '@angular/core';
+import { t } from '../i18n/i18n';
 import { CHART_HEIGHT, CHART_WIDTH, areaPath, chartPoints, polyline, seriesStats, yFor } from './trend-chart';
 
 /** Valori di riferimento disegnati sul grafico: le soglie delle zone (analisi.md, 5.1). */
@@ -25,20 +26,22 @@ const GUIDES = [85, 70] as const;
       <circle class="dot" [attr.cx]="last().x" [attr.cy]="last().y" r="4.5"></circle>
     </svg>
     <div class="axis" aria-hidden="true">
-      <span>{{ values().length }} giorni fa</span>
-      <span>oggi</span>
+      <span>{{ t('indici.chart.daysAgo', { count: values().length }) }}</span>
+      <span>{{ t('indici.chart.today') }}</span>
     </div>
     <p class="stats">
-      <span>Media <strong>{{ stats().average }}</strong></span>
-      <span>Minimo <strong>{{ stats().min }}</strong></span>
-      <span>Massimo <strong>{{ stats().max }}</strong></span>
+      <span>{{ t('indici.chart.average') }} <strong>{{ stats().average }}</strong></span>
+      <span>{{ t('indici.chart.min') }} <strong>{{ stats().min }}</strong></span>
+      <span>{{ t('indici.chart.max') }} <strong>{{ stats().max }}</strong></span>
     </p>
   `,
 })
 export class TrendChartComponent {
+  protected readonly t = t;
   /** Serie giornaliera dal più vecchio al più recente. Almeno un valore. */
   readonly values = input.required<readonly number[]>();
-  readonly label = input('Andamento');
+  /** Il nome della serie, per chi non vede il grafico. Vuoto: «Andamento» nella lingua scelta. */
+  readonly label = input('');
   readonly domain = input<'recupero' | 'sonno' | 'stress'>('recupero');
 
   protected readonly width = CHART_WIDTH;
@@ -53,7 +56,13 @@ export class TrendChartComponent {
   protected readonly summary = computed(() => {
     const values = this.values();
     const stats = this.stats();
-    return `${this.label()}, ultimi ${values.length} giorni: da ${values[0]} a ${values[values.length - 1]}, media ${stats.average}`;
+    return t('indici.chart.summary', {
+      label: this.label() || t('indici.trend'),
+      count: values.length,
+      first: values[0],
+      last: values[values.length - 1],
+      average: stats.average,
+    });
   });
 
   protected y(value: number): number {

@@ -1,6 +1,6 @@
 import { buildFrame, bytesToHex } from '../ble/frame';
 import { CHECKSUM, localMidnight } from '../ble/ring-protocol';
-import { parseBackgroundRuns } from './background-runs';
+import { parseBackgroundRuns, temperatureMeasureOf } from './background-runs';
 
 const TZ = 60;
 const AT = Date.UTC(2026, 10, 17, 9, 0); // 10:00 locali
@@ -47,5 +47,26 @@ describe('parseBackgroundRuns', () => {
     expect(readings[0].reading.samples).toEqual([]);
     expect(parseBackgroundRuns('non è json')).toEqual([]);
     expect(parseBackgroundRuns('[{"at":"x"}]')).toEqual([]);
+  });
+
+  it('turns the temperature measured by the native collector into one sample, kept apart from the history', () => {
+    const measuring = (raw: number) => ({ ch: 'command', hex: f(0x69, [0x0b, 0x00, raw, 0, 0, 0x85, 0x02, 0x02]) });
+    const readings = parseBackgroundRuns(
+      run([
+        {
+          tag: 'tempMeasure',
+          frames: [measuring(0), measuring(0), measuring(0xa6), measuring(0xa7), measuring(0xa6), { ch: 'command', hex: f(0x6a, [0x0b, 0xa6]) }],
+        },
+      ]),
+    );
+    expect(readings[0].measured).toEqual([{ metric: 'TEMP', ts: AT, value: 36.6 }]);
+    expect(readings[0].reading.samples).toEqual([]);
+  });
+
+  it('keeps no measured temperature without a value or with a ring error', () => {
+    const frame = (error: number, raw: number) => buildFrame(0x69, [0x0b, error, raw], CHECKSUM);
+    expect(temperatureMeasureOf([frame(0, 0), frame(0, 0)])).toBeNull();
+    expect(temperatureMeasureOf([frame(1, 0xa6)])).toBeNull();
+    expect(temperatureMeasureOf([frame(0, 0xa5), frame(0, 0xa9), frame(0, 0xa6)])).toBe(36.6);
   });
 });

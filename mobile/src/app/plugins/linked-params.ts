@@ -1,5 +1,6 @@
 import { Settings } from '../settings/settings.model';
 import { PluginView } from './plugin.model';
+import { MessageKey, t } from '../i18n/i18n';
 
 /** Un parametro dei plugin che di base viene da Obiettivi (docs/adr/0025). */
 export interface LinkedParam {
@@ -10,10 +11,20 @@ export interface LinkedParam {
 
 /** Per chiave del parametro: la stessa chiave in plugin diversi segue la stessa impostazione. */
 export const LINKED_PARAMS: Readonly<Record<string, LinkedParam>> = {
-  wakeTime: { source: 'Obiettivi › Risveglio', value: (s) => s.wakeTime },
-  bedtime: { source: 'Obiettivi › Coricarsi', value: (s) => s.bedtime },
-  sleepGoalHours: { source: 'Obiettivi › Sonno', value: (s) => Math.round(s.sleepGoalMin / 60) },
+  wakeTime: linked('plugins.linked.wakeTime', (s) => s.wakeTime),
+  bedtime: linked('plugins.linked.bedtime', (s) => s.bedtime),
+  sleepGoalHours: linked('plugins.linked.sleepGoalHours', (s) => Math.round(s.sleepGoalMin / 60)),
 };
+
+/** A linked parameter whose `source` is read at each access, so it follows the language (docs/adr/0054). */
+function linked(key: MessageKey, value: LinkedParam['value']): LinkedParam {
+  return {
+    get source(): string {
+      return t(key);
+    },
+    value,
+  };
+}
 
 /** Il parametro segue Obiettivi: è collegato e non è stato scelto a mano per questo plugin. */
 export function followsSettings(pluginId: string, key: string, settings: Settings): boolean {

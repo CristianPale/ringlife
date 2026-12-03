@@ -5,6 +5,8 @@ import { provideRouter } from '@angular/router';
 import { ManualMeasureLogService } from '../ring/manual-measure-log.service';
 import { RingSyncService } from '../ring/ring-sync.service';
 import { MisuraPage } from './misura.page';
+import { setLanguage } from '../i18n/language';
+import { measureText } from './measure-info';
 
 describe('MisuraPage', () => {
   async function render(setup?: () => Promise<void> | void) {
@@ -57,5 +59,28 @@ describe('MisuraPage', () => {
     });
     const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('app-measure-control button'));
     expect(buttons.every((b) => b.disabled)).toBe(true);
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('writes the measures, the last one and the buttons in English', async () => {
+      setLanguage('en');
+      const root = await render(() => TestBed.inject(ManualMeasureLogService).record('temperature', Date.now() - 60_000, 36.6));
+      const names = Array.from(root.querySelectorAll('h2')).map((h) => h.textContent?.trim());
+      expect(names).toEqual(['Heart rate', 'Blood oxygen (SpO2, saturation)', 'Heart rate variability (HRV)', 'Stress', 'Temperature']);
+      const last = Array.from(root.querySelectorAll('.last')).map((p) => p.textContent);
+      expect(last[4]).toMatch(/^Last: 36\.6 °C, (today|yesterday) at \d\d:\d\d\.$/);
+      expect(last[0]).toBe('No on-demand measurement yet.');
+      expect(root.querySelector('app-measure-control button')?.textContent?.trim()).toBe('Measure');
+      expect(root.textContent).toContain('RingLife is not a medical device');
+    });
+
+    it('writes values with their unit in English', () => {
+      setLanguage('en');
+      expect(measureText('heartRate', 71.6)).toBe('72 beats per minute');
+      expect(measureText('stress', 37)).toBe('37 out of 100');
+      expect(measureText('temperature', 36.62)).toBe('36.6 °C');
+    });
   });
 });

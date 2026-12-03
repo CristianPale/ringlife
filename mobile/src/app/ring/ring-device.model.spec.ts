@@ -9,6 +9,7 @@ import {
   mergeDevice,
   normalizeDevice,
 } from './ring-device.model';
+import { setLanguage } from '../i18n/language';
 
 const DAY = 86_400_000;
 const device = (patch: Partial<RingDevice> = {}): RingDevice => ({
@@ -78,6 +79,18 @@ describe('ring device', () => {
       seenAt: 5,
       previousFirmware: null,
       firmwareChangedAt: null,
+    });
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('writes the firmware note in English', () => {
+      setLanguage('en');
+      expect(firmwareNote(device(), 0)).toBe('This is the version RingLife was tested on.');
+      expect(firmwareNote(device({ firmware: '3.00.05' }), 0)).toContain('Newer than 3.00.03');
+      const updated = device({ firmware: '3.00.04', previousFirmware: 'RT09_3.00.03', firmwareChangedAt: 10 * DAY });
+      expect(firmwareNote(updated, 11 * DAY)).toContain('Updated from 3.00.03.');
     });
   });
 });

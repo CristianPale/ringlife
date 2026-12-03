@@ -5,7 +5,7 @@
   <key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>it</string>
+	<string>en</string>
 	<key>CFBundleDisplayName</key>
         <string>RingLife</string>
 	<key>CFBundleExecutable</key>
@@ -26,6 +26,7 @@
 	<array>
 		<string>com.ringlife.app.refresh</string>
 		<string>com.ringlife.app.night</string>
+		<string>com.ringlife.app.nighttemp</string>
 	</array>
 	<key>UIBackgroundModes</key>
 	<array>

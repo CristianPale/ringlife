@@ -1,9 +1,11 @@
 import { HabitualCaffeine, normalizeHabits } from '../diary/habits';
+import { LanguageChoice, isLanguageChoice } from '../i18n/language';
 
 export type ThemeChoice = 'system' | 'dark' | 'light';
 
 export const PLUGIN_IDS = [
   'migraine',
+  'energy',
   'caffeine-window',
   'circadian',
   'social-jetlag',
@@ -85,6 +87,8 @@ export interface Settings {
   wakeTime: string;
   stepsGoal: number;
   theme: ThemeChoice;
+  /** Language of the app (docs/adr/0054): `system` follows the phone. */
+  language: LanguageChoice;
   /** Palette Penombra durante un episodio di cefalea. */
   penombra: boolean;
   ring: RingSettings;
@@ -130,12 +134,14 @@ export const DEFAULT_SETTINGS: Settings = {
   wakeTime: '07:00',
   stepsGoal: 8000,
   theme: 'system',
+  language: 'system',
   penombra: true,
   ring: { hrIntervalMin: 5, stress: true, spo2: true, hrv: true, temperature: true },
   // Il consiglio più comune: l'indice della mano che si usa di meno (per i più, la sinistra).
   wear: { hand: 'left', finger: 'index', changedAt: null },
   plugins: {
     migraine: true,
+    energy: true,
     'caffeine-window': true,
     circadian: true,
     'social-jetlag': true,
@@ -254,6 +260,7 @@ export function normalizeSettings(raw: unknown): Settings {
     wakeTime: isValidTime(input['wakeTime']) ? input['wakeTime'] : defaults.wakeTime,
     stepsGoal: intInRange(input['stepsGoal'], STEPS_GOAL_MIN, STEPS_GOAL_MAX, defaults.stepsGoal),
     theme: input['theme'] === 'dark' || input['theme'] === 'light' || input['theme'] === 'system' ? input['theme'] : defaults.theme,
+    language: isLanguageChoice(input['language']) ? input['language'] : defaults.language,
     penombra: typeof input['penombra'] === 'boolean' ? input['penombra'] : defaults.penombra,
     ring: {
       hrIntervalMin: HR_INTERVALS.includes(interval) ? interval : defaults.ring.hrIntervalMin,

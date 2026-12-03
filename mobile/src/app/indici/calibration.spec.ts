@@ -1,4 +1,5 @@
 import { DayView } from '../api/api.model';
+import { setLanguage } from '../i18n/language';
 import { daysToGoText, indexComparisonToGo, nightsProgress, nightsToGoText, recoveryWaiting, strainWaiting } from './calibration';
 
 const day = (key: string, features: Record<string, number> = {}): DayView => ({
@@ -80,5 +81,35 @@ describe('calibration', () => {
     expect(strainWaiting(noTempLastNight, { rhr: 0.2, hrv: -0.3, temp: null })).toContain(
       "quella notte l'anello non ha misurato la temperatura della notte",
     );
+  });
+
+  describe('in English', () => {
+    beforeEach(() => setLanguage('en'));
+    afterEach(() => setLanguage('it'));
+
+    it('writes the nights and days to go', () => {
+      expect(nightsToGoText(1)).toBe('1 night to go');
+      expect(nightsToGoText(3)).toBe('3 nights to go');
+      expect(daysToGoText(1)).toBe('tomorrow');
+      expect(daysToGoText(5)).toBe('in 5 days');
+    });
+
+    it('explains a missing Recovery with whole sentences', () => {
+      const waiting = recoveryWaiting(days(7, (i) => i > 0));
+      expect(waiting.lead).toBe('Calibrating.');
+      expect(waiting.hint).toBe(
+        'Recovery compares the night with your average, and the average takes 7 nights to form. So far you have 6: the first Recovery arrives after 2 more nights with the ring on your finger.',
+      );
+      expect(recoveryWaiting([]).hint).toContain('So far there are none: the first Recovery arrives after 8 nights');
+      expect(recoveryWaiting(days(9, () => true)).lead).toBe('No data yet.');
+    });
+
+    it('says which fatigue signal waits for its average', () => {
+      const nights = days(9, () => true).map((d) => ({ ...d, features: { ...d.features, hrv_night: 40 } }));
+      const twoTemps = nights.map((d, i) => (i >= 7 ? { ...d, features: { ...d.features, temp_night: 34 } } : d));
+      expect(strainWaiting(twoTemps, { rhr: 0.2, hrv: -0.3, temp: null })).toBe(
+        'All three signals need comparing with your average: for night temperature, 6 nights to go.',
+      );
+    });
   });
 });

@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { DayCalendarComponent } from './day-calendar.component';
+import { setLanguage } from '../i18n/language';
 
 describe('DayCalendarComponent', () => {
   function render(days: string[], selected: string) {
@@ -44,5 +45,18 @@ describe('DayCalendarComponent', () => {
     expect(root.querySelector('.title')?.textContent?.trim()).toBe('Ottobre 2026');
     expect(day(31).disabled).toBe(false);
     expect(button('Mese precedente').disabled).toBe(true);
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('writes the month, the weekdays and the days without data in English', () => {
+      setLanguage('en');
+      const { root, day, button } = render(DAYS, '2026-11-17');
+      expect(root.querySelector('.title')?.textContent?.trim()).toBe('November 2026');
+      expect(Array.from(root.querySelectorAll('.weekday')).map((w) => w.textContent)[0]).toBe('Mon');
+      expect(day(15).getAttribute('aria-label')).toBe('Sunday 15 November, no data');
+      expect(button('Next month').disabled).toBe(true);
+    });
   });
 });

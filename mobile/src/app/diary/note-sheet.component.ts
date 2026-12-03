@@ -1,6 +1,7 @@
 import { Component, computed, output, signal, viewChild } from '@angular/core';
 import { MAX_NOTE_LENGTH } from './journal.model';
 import { WhenFieldComponent } from './when-field.component';
+import { t } from '../i18n/i18n';
 
 export interface NoteChoice {
   text: string;
@@ -14,10 +15,10 @@ export interface NoteChoice {
   styleUrl: './entry-sheet.component.scss',
   template: `
     <section class="sheet" aria-labelledby="sheet-title">
-      <app-when-field #when title="Nota"></app-when-field>
+      <app-when-field #when [title]="t('diary.note.title')"></app-when-field>
 
       <div class="choices">
-        <label for="note-text"><h3>Cosa vuoi annotare?</h3></label>
+        <label for="note-text"><h3>{{ t('diary.note.question') }}</h3></label>
         <textarea
           id="note-text"
           rows="4"
@@ -27,8 +28,8 @@ export interface NoteChoice {
         ></textarea>
       </div>
 
-      <button type="button" class="save" [disabled]="!canSave()" (click)="save()">Salva</button>
-      <button type="button" class="cancel" (click)="cancelled.emit()">Annulla</button>
+      <button type="button" class="save" [disabled]="!canSave()" (click)="save()">{{ t('diary.save') }}</button>
+      <button type="button" class="cancel" (click)="cancelled.emit()">{{ t('diary.cancel') }}</button>
     </section>
   `,
   styles: `
@@ -70,6 +71,7 @@ export class NoteSheetComponent {
   readonly saved = output<NoteChoice>();
   readonly cancelled = output<void>();
 
+  protected readonly t = t;
   protected readonly maxLength = MAX_NOTE_LENGTH;
   protected readonly text = signal('');
   protected readonly canSave = computed(() => this.text().trim() !== '');

@@ -8,7 +8,7 @@ import {
   DiaryPayload,
 } from '../api/api.model';
 import { HeadacheEpisode } from './headache.model';
-import { JournalEntry } from './journal.model';
+import { JournalEntry, energyLevelOf } from './journal.model';
 
 /** Gli identificativi che il server accetta (docs/adr/0010). Gli UUID dell'app lo sono sempre. */
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -33,9 +33,14 @@ export function entryPayload(entry: JournalEntry): DiaryEntryPayload | null {
   if (!SAFE_ID.test(entry.id) || !Number.isFinite(ts)) {
     return null;
   }
-  return entry.kind === 'note'
-    ? { id: entry.id, ts, kind: 'note', text: entry.text }
-    : { id: entry.id, ts, kind: entry.kind, drink: entry.drink };
+  switch (entry.kind) {
+    case 'note':
+      return { id: entry.id, ts, kind: 'note', text: entry.text };
+    case 'energy':
+      return { id: entry.id, ts, kind: 'energy', level: entry.level };
+    default:
+      return { id: entry.id, ts, kind: entry.kind, drink: entry.drink };
+  }
 }
 
 export function episodePayload(episode: HeadacheEpisode): DiaryEpisodePayload | null {
@@ -79,6 +84,10 @@ export function entryFromPayload(payload: DiaryEntryPayload): JournalEntry | nul
       return payload.drink ? ({ ...base, kind: 'alcohol', drink: payload.drink } as JournalEntry) : null;
     case 'note':
       return payload.text ? { ...base, kind: 'note', text: payload.text } : null;
+    case 'energy': {
+      const level = energyLevelOf(payload.level);
+      return level === null ? null : { ...base, kind: 'energy', level };
+    }
     default:
       return null;
   }

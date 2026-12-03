@@ -1,3 +1,4 @@
+import { dateFormat } from '../i18n/i18n';
 const MINUTE_MS = 60_000;
 
 /** Orario di inizio da un campo «HH:mm». Un orario nel futuro vale per il giorno prima (es. le 23:30 alle 00:10). */
@@ -16,7 +17,7 @@ export function resolveStart(time: string, now: Date): Date | null {
 
 /** «07:44», nell'ora del telefono. */
 export function formatClock(date: Date): string {
-  return new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit', hour12: false }).format(date);
+  return dateFormat({ hour: '2-digit', minute: '2-digit', hour12: false }).format(date);
 }
 
 /** «42 min» sotto l'ora, poi «1 h 12». Mai negativa. */

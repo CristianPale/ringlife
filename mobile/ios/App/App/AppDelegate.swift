@@ -13,6 +13,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // Il compito notturno dopo il risveglio (docs/adr/0048).
         NightReadTask.register()
         NightReadTask.schedule()
+        NightTemperatureTask.register()
+        NightTemperatureTask.schedule()
         return true
     }
 

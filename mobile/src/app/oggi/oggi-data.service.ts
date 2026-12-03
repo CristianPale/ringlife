@@ -51,7 +51,8 @@ export class OggiDataService {
       lastNight: this.ring.lastNight(),
       serverBehind: this.serverBehind(),
     };
-    return oggiFromServer(OGGI_SAMPLE, this.days.days(), now, this.plugins.caffeineWindow(), local);
+    const energy = this.plugins.energyCurve(romeDay(now.getTime()));
+    return oggiFromServer(OGGI_SAMPLE, this.days.days(), now, this.plugins.caffeineWindow(), local, energy);
   });
 
   /**

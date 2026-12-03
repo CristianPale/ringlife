@@ -3,7 +3,7 @@ import { DaysService } from '../api/days.service';
 import { DayPickerComponent } from '../shared/day-picker.component';
 import { chosenDay, daysUpTo, daysWith } from '../shared/day-history';
 import { sonnoFromServer } from './sonno.from-server';
-import { SONNO_SAMPLE } from './sonno.sample';
+import { sonnoSample } from './sonno.sample';
 import { respiroFromServer } from './respiro.from-server';
 import { NoDataComponent } from '../shared/no-data.component';
 import { IonContent } from '@ionic/angular';
@@ -24,6 +24,7 @@ import {
   asleepMinutes,
   formatHoursMinutes,
   inBedMinutes,
+  stageName,
   totalsByStage,
 } from './sonno.model';
 import { SettingsService } from '../settings/settings.service';
@@ -35,22 +36,26 @@ import { nightSentence } from './sonno.rows';
 import { InfoLinkComponent } from '../guida/info-link.component';
 import { RingSyncService } from '../ring/ring-sync.service';
 import { pendingNightText } from './pending-night';
+import { dateFormat, t } from '../i18n/i18n';
 
-const FORMULA_ROWS: readonly { label: string; weight: number }[] = [
-  { label: 'Durata rispetto al tuo obiettivo', weight: SLEEP_WEIGHTS['sleep-duration'] },
-  { label: 'Efficienza', weight: SLEEP_WEIGHTS['sleep-efficiency'] },
-  { label: 'Sonno profondo', weight: SLEEP_WEIGHTS['sleep-deep'] },
-  { label: 'Sonno REM (Rapid Eye Movement)', weight: SLEEP_WEIGHTS['sleep-rem'] },
-  { label: 'Risvegli e minuti svegli', weight: SLEEP_WEIGHTS['sleep-awakenings'] },
-  { label: 'Regolarità del punto medio del sonno', weight: SLEEP_WEIGHTS['sleep-regularity'] },
-  { label: 'Battito minimo notturno rispetto alla tua media', weight: SLEEP_WEIGHTS['sleep-min-hr'] },
-];
+/** Le righe della formula, nella lingua di adesso (docs/adr/0054). */
+function formulaRows(): readonly { label: string; weight: number }[] {
+  return [
+    { label: t('sonno.formula.duration'), weight: SLEEP_WEIGHTS['sleep-duration'] },
+    { label: t('sonno.formula.efficiency'), weight: SLEEP_WEIGHTS['sleep-efficiency'] },
+    { label: t('sonno.formula.deep'), weight: SLEEP_WEIGHTS['sleep-deep'] },
+    { label: t('sonno.formula.rem'), weight: SLEEP_WEIGHTS['sleep-rem'] },
+    { label: t('sonno.formula.awakenings'), weight: SLEEP_WEIGHTS['sleep-awakenings'] },
+    { label: t('sonno.formula.regularity'), weight: SLEEP_WEIGHTS['sleep-regularity'] },
+    { label: t('sonno.formula.minHr'), weight: SLEEP_WEIGHTS['sleep-min-hr'] },
+  ];
+}
 
-const STAGE_LIST: readonly { stage: SleepStage; name: string; glossary: keyof typeof GLOSSARY }[] = [
-  { stage: 'deep', name: 'Profondo', glossary: 'stage-deep' },
-  { stage: 'rem', name: 'REM', glossary: 'stage-rem' },
-  { stage: 'light', name: 'Leggero', glossary: 'stage-light' },
-  { stage: 'awake', name: 'Sveglio', glossary: 'stage-awake' },
+const STAGE_LIST: readonly { stage: SleepStage; glossary: keyof typeof GLOSSARY }[] = [
+  { stage: 'deep', glossary: 'stage-deep' },
+  { stage: 'rem', glossary: 'stage-rem' },
+  { stage: 'light', glossary: 'stage-light' },
+  { stage: 'awake', glossary: 'stage-awake' },
 ];
 
 function result(history: readonly number[], tonight: number | null): number[] {
@@ -59,9 +64,9 @@ function result(history: readonly number[], tonight: number | null): number[] {
 
 function nightLabel(wake: Date): string {
   const weekday = (date: Date) =>
-    new Intl.DateTimeFormat('it-IT', { weekday: 'long', timeZone: 'Europe/Rome' }).format(date);
+    dateFormat({ weekday: 'long', timeZone: 'Europe/Rome' }).format(date);
   const before = new Date(wake.getTime() - 24 * 60 * 60 * 1000);
-  return `Notte da ${weekday(before)} a ${weekday(wake)}`;
+  return t('sonno.night', { from: weekday(before), to: weekday(wake) });
 }
 
 /**
@@ -104,173 +109,170 @@ function nightLabel(wake: Date): string {
           }
         </h1>
         @if (data().source === 'esempio') {
-          <p class="sample-note">Dati d'esempio. Collega il telefono a un server in Impostazioni per vedere i tuoi.</p>
+          <p class="sample-note">{{ t('sonno.sampleNote') }}</p>
         }
         @if (pendingNight(); as pending) {
           <p class="sample-note" role="status">{{ pending }}</p>
         }
 
-        <section class="hero" aria-label="Indice del sonno">
+        <section class="hero" [attr.aria-label]="t('sonno.indexSection')">
           <div class="hero-head">
             <span class="hero-name">
-              <span class="hero-title">Indice del sonno, su 100</span>
+              <span class="hero-title">{{ t('sonno.indexTitle') }}</span>
               <app-zone-badge [zone]="zone()"></app-zone-badge>
             </span>
             <span class="number">{{ data().value }}</span>
           </div>
-          <app-livella [deviation]="data().indexDeviation" [width]="342" [labels]="indexLabels()" [description]="data().value + ' su 100'"></app-livella>
+          <app-livella [deviation]="data().indexDeviation" [width]="342" [labels]="indexLabels()" [description]="t('sonno.outOf100', { value: data().value })"></app-livella>
           <p class="verdict">{{ verdict() }}</p>
           <p class="detail">
-            {{ asleepText() }} di sonno · {{ bedText() }} a letto · debito di sonno negli ultimi 7 giorni:
-            {{ debtText() }}
+            {{ t('sonno.detail', { asleep: asleepText(), bed: bedText(), debt: debtText() }) }}
           </p>
         </section>
 
         <section aria-labelledby="notte">
-          <h2 id="notte" class="section-title">La notte <app-info topic="fasi-sonno"></app-info></h2>
+          <h2 id="notte" class="section-title">{{ t('sonno.nightTitle') }} <app-info topic="fasi-sonno"></app-info></h2>
           <app-hypnogram [segments]="data().segments" [bedTime]="data().bedTime" [wakeTime]="data().wakeTime"></app-hypnogram>
         </section>
 
         <section aria-labelledby="fasi">
-          <h2 id="fasi" class="section-title">Fasi rispetto al tuo solito <app-info topic="come-leggere"></app-info></h2>
+          <h2 id="fasi" class="section-title">{{ t('sonno.stagesTitle') }} <app-info topic="come-leggere"></app-info></h2>
           <div class="measures">
             @for (row of data().stageRows; track row.id) {
               <app-measure-row [row]="row"></app-measure-row>
             }
           </div>
           <details class="glossary">
-            <summary>Cosa sono le fasi</summary>
+            <summary>{{ t('sonno.stagesGlossary') }}</summary>
             <ul class="stages">
               @for (row of stages(); track row.stage) {
                 <li class="stage" [attr.data-stage]="row.stage">
                   <span class="stage-name">{{ row.name }}@if (row.fullName) { <span class="full-name"> ({{ row.fullName }})</span> }</span>
-                  <span class="stage-help">{{ row.help }} {{ row.time }}, {{ row.percent }}%.</span>
+                  <span class="stage-help">{{ t('sonno.stageHelp', { help: row.help, time: row.time, percent: row.percent }) }}</span>
                 </li>
               }
             </ul>
           </details>
-          <p class="note">Le fasi le calcola l'anello. Le percentuali sono sul tempo di sonno, quella di veglia sul tempo a letto.</p>
+          <p class="note">{{ t('sonno.stagesNote') }}</p>
         </section>
 
         @if (data().bodyRows.length > 0) {
           <section aria-labelledby="corpo">
-            <h2 id="corpo" class="section-title">Il corpo, stanotte <app-info topic="stanotte"></app-info></h2>
+            <h2 id="corpo" class="section-title">{{ t('sonno.bodyTitle') }} <app-info topic="stanotte"></app-info></h2>
             <div class="measures">
               @for (row of data().bodyRows; track row.id) {
                 <app-measure-row [row]="row"></app-measure-row>
               }
             </div>
-            <p class="note">La barra è il tuo solito: tra le due tacche stai come sempre.</p>
+            <p class="note">{{ t('sonno.bodyNote') }}</p>
           </section>
         }
 
         <section aria-labelledby="debito">
           <div class="debt-head">
-            <h2 id="debito" class="section-title">Debito di sonno <app-info topic="debito-sonno"></app-info></h2>
+            <h2 id="debito" class="section-title">{{ t('sonno.debtTitle') }} <app-info topic="debito-sonno"></app-info></h2>
             <span class="debt-number">{{ debtText() }}</span>
           </div>
           <app-debt-bars [nights]="data().nights" [goalMin]="goalMin()"></app-debt-bars>
-          <p class="note">Somma delle ore mancate rispetto all'obiettivo nelle ultime 7 notti. Le notti recenti pesano di più.</p>
+          <p class="note">{{ t('sonno.debtNote') }}</p>
         </section>
 
         <section aria-labelledby="segnali">
-          <h2 id="segnali" class="section-title">I segnali <app-info topic="indice-sonno"></app-info></h2>
+          <h2 id="segnali" class="section-title">{{ t('sonno.signalsTitle') }} <app-info topic="indice-sonno"></app-info></h2>
           <ul class="signals">
             @for (s of signals(); track s.id) {
               <li><app-signal-row [signal]="s" domain="sonno"></app-signal-row></li>
             }
           </ul>
-          <p class="note">La linea sulla barra è la tua media: sopra stai meglio del solito, sotto peggio.</p>
+          <p class="note">{{ t('sonno.signalsNote') }}</p>
         </section>
 
         <section aria-labelledby="regolarita">
-          <h2 id="regolarita" class="section-title">Regolarità del sonno <app-info topic="regolarita"></app-info></h2>
+          <h2 id="regolarita" class="section-title">{{ t('sonno.regularityTitle') }} <app-info topic="regolarita"></app-info></h2>
           <div class="reg-head">
             <span class="reg-number">{{ data().regularity.score }}</span>
-            <span class="of">su 100</span>
+            <span class="of">{{ t('sonno.of100') }}</span>
             <app-zone-badge [zone]="regularityZone()"></app-zone-badge>
           </div>
-          <p class="plain">{{ regularityHelp }}</p>
+          <p class="plain">{{ regularityHelp() }}</p>
           <ul class="reg-facts">
             <li>
-              <span>Variazione dell'orario tra una notte e l'altra</span>
-              <strong>circa {{ data().regularity.variationMin }} min</strong>
+              <span>{{ t('sonno.regularity.variation') }}</span>
+              <strong>{{ t('sonno.regularity.about', { minutes: data().regularity.variationMin }) }}</strong>
             </li>
             @if (data().regularity.weekendGapMin !== null) {
               <li>
-                <span>Differenza tra giorni feriali e fine settimana</span>
-                <strong>circa {{ data().regularity.weekendGapMin }} min</strong>
+                <span>{{ t('sonno.regularity.weekendGap') }}</span>
+                <strong>{{ t('sonno.regularity.about', { minutes: data().regularity.weekendGapMin ?? 0 }) }}</strong>
               </li>
             } @else {
               <li class="pending">
-                <span>Differenza tra giorni feriali e fine settimana</span>
-                <span class="why">Si calcola quando ci sono almeno 2 notti nel fine settimana.</span>
+                <span>{{ t('sonno.regularity.weekendGap') }}</span>
+                <span class="why">{{ t('sonno.regularity.weekendPending') }}</span>
               </li>
             }
           </ul>
-          <app-trend-chart [values]="regularityTrend()" label="Regolarità del sonno" domain="sonno"></app-trend-chart>
+          <app-trend-chart [values]="regularityTrend()" [label]="t('sonno.regularityTitle')" domain="sonno"></app-trend-chart>
         </section>
 
         @if (hasRespiro()) {
         <section aria-labelledby="respiro">
-          <h2 id="respiro" class="section-title">Respiro notturno <app-info topic="respiro-notturno"></app-info></h2>
+          <h2 id="respiro" class="section-title">{{ t('sonno.breathingTitle') }} <app-info topic="respiro-notturno"></app-info></h2>
           <div class="breath" [attr.data-status]="breathing().status">
             <p class="breath-title">{{ breathingText().title }}</p>
             <p class="breath-detail">{{ breathingText().detail }}</p>
           </div>
           <p class="plain">
-            <strong>{{ spo2.fullName }}</strong>. {{ spo2.help }}
+            <strong>{{ spo2().fullName }}</strong>. {{ spo2().help }}
           </p>
           @if (breathing().median !== null) {
             <ul class="reg-facts">
-              <li><span>Mediana della notte</span><strong>{{ breathing().median }}%</strong></li>
-              <li><span>Valore più basso</span><strong>{{ breathing().min }}%</strong></li>
-              <li><span>Misure di stanotte</span><strong>{{ breathing().count }}</strong></li>
+              <li><span>{{ t('sonno.breathing.median') }}</span><strong>{{ breathing().median }}%</strong></li>
+              <li><span>{{ t('sonno.breathing.min') }}</span><strong>{{ breathing().min }}%</strong></li>
+              <li><span>{{ t('sonno.breathing.count') }}</span><strong>{{ breathing().count }}</strong></li>
               @if (breathing().baseline !== null) {
-                <li><span>La tua media</span><strong>{{ breathing().baseline }}%</strong></li>
+                <li><span>{{ t('sonno.breathing.average') }}</span><strong>{{ breathing().baseline }}%</strong></li>
               }
             </ul>
           }
           <app-band-chart
             [values]="breathingTrend()"
             [band]="breathingBand()"
-            label="Respiro notturno (SpO2)"
+            [label]="t('sonno.breathing.chart')"
             domain="sonno"
           ></app-band-chart>
           <p class="note">
-            Ogni punto è la mediana di una notte, ultimi {{ breathingTrend().length }} giorni. Un cerchio ambra vuoto è
-            una notte fuori dalla tua fascia normale. Non è una diagnosi: se un calo persiste, parlane con un medico.
+            {{ t('sonno.breathing.note', { days: breathingTrend().length }) }}
           </p>
         </section>
         }
 
         <details class="formula">
-          <summary>Come si calcola</summary>
+          <summary>{{ t('sonno.formulaTitle') }}</summary>
           <p>
-            Ogni segnale è confrontato con il tuo obiettivo o con la tua media degli ultimi 28 giorni. L'indice è la
-            somma pesata dei sette segnali. Servono almeno 7 giorni di dati: prima l'app mostra «calibrazione in
-            corso».
+            {{ t('sonno.formulaText') }}
           </p>
           <ul>
-            @for (row of formulaRows; track row.label) {
+            @for (row of formulaRows(); track row.label) {
               <li>
                 <span>{{ row.label }}</span>
                 <span>{{ percent(row.weight) }}%</span>
               </li>
             }
           </ul>
-          <p class="version">Formula v1, pesi iniziali da tarare.</p>
+          <p class="version">{{ t('sonno.formulaVersion') }}</p>
         </details>
 
-        <p class="disclaimer">RingLife non è un dispositivo medico. Stime e suggerimenti non sono diagnosi.</p>
+        <p class="disclaimer">{{ t('sonno.disclaimer') }}</p>
       </main>
       } @else {
-        <app-no-data title="Sonno"></app-no-data>
+        <app-no-data [title]="t('tabs.sonno')"></app-no-data>
       }
     </ion-content>
   `,
 })
 export class SonnoPage {
+  protected readonly t = t;
   private readonly settings = inject(SettingsService);
   private readonly latest = inject(SONNO_DATA);
   private readonly days = inject(DaysService);
@@ -292,14 +294,14 @@ export class SonnoPage {
   protected readonly selectedDay = computed(() => chosenDay(this.requested(), this.nightDays()));
   private readonly source = computed(() => {
     const day = this.selectedDay();
-    return day === null ? this.latest() : sonnoFromServer(SONNO_SAMPLE, daysUpTo(this.days.days(), day));
+    return day === null ? this.latest() : sonnoFromServer(sonnoSample(), daysUpTo(this.days.days(), day));
   });
   /** Il server non ha ancora questo risultato: la pagina dice «nessun dato», mai l'esempio. */
   protected readonly hasData = computed(() => this.source() !== null);
   protected readonly data = computed(() => this.source()!);
-  protected readonly formulaRows = FORMULA_ROWS;
-  protected readonly regularityHelp = GLOSSARY['sleep-regularity'].help;
-  protected readonly spo2 = GLOSSARY.spo2;
+  protected readonly formulaRows = computed(() => formulaRows());
+  protected readonly regularityHelp = computed(() => GLOSSARY['sleep-regularity'].help);
+  protected readonly spo2 = computed(() => GLOSSARY.spo2);
   private readonly latestRespiro = inject(RESPIRO_DATA);
   /** Il respiro della notte scelta; se quella notte non ha la SpO2 la sezione non c'è (mai un'altra notte). */
   private readonly respiroSource = computed(() => {
@@ -331,21 +333,21 @@ export class SonnoPage {
     const r = this.breathing();
     switch (r.status) {
       case 'insufficient':
-        return { title: 'Dati insufficienti', detail: `Stanotte ci sono ${r.count} misure: ne servono almeno 10.` };
+        return { title: t('sonno.breathing.insufficient'), detail: t('sonno.breathing.insufficientDetail', { count: r.count }) };
       case 'calibrating':
         return {
-          title: 'Calibrazione in corso',
-          detail: 'Servono almeno 7 notti per confrontarti con la tua media.',
+          title: t('sonno.breathing.calibrating'),
+          detail: t('sonno.breathing.calibratingDetail'),
         };
       case 'watch':
         return {
-          title: 'Da guardare',
-          detail: `La mediana è sotto il tuo solito da ${r.streak} notti di fila. È un andamento, non una diagnosi.`,
+          title: t('sonno.breathing.watch'),
+          detail: t('sonno.breathing.watchDetail', { streak: r.streak }),
         };
       default:
         return {
-          title: 'In linea con la tua media',
-          detail: `La mediana di stanotte è ${r.median}% e la tua media è ${r.baseline}%.`,
+          title: t('sonno.breathing.ok'),
+          detail: t('sonno.breathing.okDetail', { median: String(r.median), baseline: String(r.baseline) }),
         };
     }
   });
@@ -372,15 +374,15 @@ export class SonnoPage {
     const goal = this.settings.settings().sleepGoalMin;
     const missing = goal - this.asleep();
     return missing > 0
-      ? `Hai dormito ${formatHoursMinutes(missing)} meno del tuo obiettivo di ${formatHoursMinutes(goal)}.`
-      : `Hai raggiunto il tuo obiettivo di ${formatHoursMinutes(goal)}.`;
+      ? t('sonno.verdict.missing', { missing: formatHoursMinutes(missing), goal: formatHoursMinutes(goal) })
+      : t('sonno.verdict.reached', { goal: formatHoursMinutes(goal) });
   });
 
   /** I segnali dell'indice: la riga Durata cita l'obiettivo scelto in Impostazioni. */
   protected readonly signals = computed(() =>
     this.data().signals.map((signal) =>
       signal.id === 'sleep-duration'
-        ? { ...signal, baselineText: `Il tuo obiettivo: ${formatHoursMinutes(this.settings.settings().sleepGoalMin)}` }
+        ? { ...signal, baselineText: t('sonno.goal', { goal: formatHoursMinutes(this.settings.settings().sleepGoalMin) }) }
         : signal,
     ),
   );
@@ -389,13 +391,13 @@ export class SonnoPage {
     const totals = totalsByStage(this.data().segments);
     const asleep = this.asleep();
     const bed = inBedMinutes(this.data().segments);
-    return STAGE_LIST.map(({ stage, name, glossary }) => {
+    return STAGE_LIST.map(({ stage, glossary }) => {
       const entry: { fullName?: string; help: string } = GLOSSARY[glossary];
       const minutes = totals[stage];
       const base = stage === 'awake' ? bed : asleep;
       return {
         stage,
-        name,
+        name: stageName(stage),
         fullName: entry.fullName,
         help: entry.help,
         time: formatHoursMinutes(minutes),

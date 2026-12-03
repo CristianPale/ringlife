@@ -17,6 +17,7 @@ import {
   SYMPTOM_OPTIONS,
   episodeSummary,
 } from './headache-labels';
+import { t } from '../i18n/i18n';
 
 /** «Completa la cefalea di stamattina»: i dettagli che non si chiedono durante l'attacco. */
 @Component({
@@ -26,14 +27,14 @@ import {
   template: `
     <section class="card" aria-labelledby="completa-titolo">
       <div class="head">
-        <h2 id="completa-titolo">Completa la cefalea di {{ whenLabel() }}</h2>
+        <h2 id="completa-titolo">{{ title() }}</h2>
         <span class="summary">{{ summary() }}</span>
       </div>
 
       <fieldset>
-        <legend>Sintomi</legend>
+        <legend>{{ t('diary.completion.symptoms') }}</legend>
         <app-chip-group
-          label="Sintomi"
+          [label]="t('diary.completion.symptoms')"
           [options]="symptoms"
           [selected]="form().symptoms"
           [multiple]="true"
@@ -42,9 +43,9 @@ import {
       </fieldset>
 
       <fieldset>
-        <legend>Dove</legend>
+        <legend>{{ t('diary.completion.where') }}</legend>
         <app-chip-group
-          label="Dove"
+          [label]="t('diary.completion.where')"
           [options]="locations"
           [selected]="form().location ? [form().location!] : []"
           (changed)="setLocation($event)"
@@ -53,9 +54,9 @@ import {
 
       @if (tookMedication()) {
         <fieldset>
-          <legend>Il farmaco ha aiutato?</legend>
+          <legend>{{ t('diary.completion.helped') }}</legend>
           <app-chip-group
-            label="Il farmaco ha aiutato?"
+            [label]="t('diary.completion.helped')"
             variant="segment"
             [options]="helps"
             [selected]="form().medicationHelp ? [form().medicationHelp!] : []"
@@ -65,9 +66,9 @@ import {
       }
 
       <fieldset>
-        <legend>Possibili cause <span class="legend-hint">(anche più di una)</span></legend>
+        <legend>{{ t('diary.completion.causes') }} <span class="legend-hint">{{ t('diary.completion.causesHint') }}</span></legend>
         <app-chip-group
-          label="Possibili cause"
+          [label]="t('diary.completion.causes')"
           [options]="causes"
           [selected]="form().causes"
           [multiple]="true"
@@ -76,19 +77,19 @@ import {
       </fieldset>
 
       <div class="notes">
-        <label for="note">Note</label>
+        <label for="note">{{ t('diary.completion.notes') }}</label>
         <input
           id="note"
           type="text"
           maxlength="500"
-          placeholder="Facoltative"
+          [placeholder]="t('diary.completion.notesPlaceholder')"
           [value]="form().notes"
           (input)="setNotes($event)"
         />
       </div>
 
-      <button type="button" class="save" (click)="save()">Salva</button>
-      <button type="button" class="skip" (click)="skip()">Salta</button>
+      <button type="button" class="save" (click)="save()">{{ t('diary.save') }}</button>
+      <button type="button" class="skip" (click)="skip()">{{ t('diary.completion.skip') }}</button>
     </section>
   `,
 })
@@ -97,6 +98,7 @@ export class EpisodeCompletionComponent {
 
   readonly episode = input.required<HeadacheEpisode>();
 
+  protected readonly t = t;
   protected readonly symptoms = SYMPTOM_OPTIONS;
   protected readonly locations = LOCATION_OPTIONS;
   protected readonly helps = MEDICATION_HELP_OPTIONS;
@@ -108,10 +110,10 @@ export class EpisodeCompletionComponent {
   protected readonly tookMedication = computed(() => this.episode().medicationAt.length > 0);
 
   /** «stamattina», «ieri sera»… in modo semplice: il momento della giornata in cui è iniziata. */
-  protected readonly whenLabel = computed(() => {
+  protected readonly title = computed(() => {
     const hour = new Date(this.episode().startedAt).getHours();
-    const part = hour < 6 ? 'stanotte' : hour < 12 ? 'stamattina' : hour < 18 ? 'questo pomeriggio' : 'stasera';
-    return part;
+    const part = hour < 6 ? 'night' : hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening';
+    return t(`diary.completion.${part}`);
   });
 
   protected setSymptoms(values: string[]): void {

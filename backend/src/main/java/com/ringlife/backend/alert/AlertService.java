@@ -43,6 +43,9 @@ import com.ringlife.backend.alert.CustomCatalog.Metric;
 import com.ringlife.backend.alert.CustomCatalog.Rule;
 import com.ringlife.backend.common.ApiException;
 import com.ringlife.backend.compute.ComputeSettings;
+import com.ringlife.backend.i18n.DeviceLanguages;
+import com.ringlife.backend.i18n.Language;
+import com.ringlife.backend.i18n.Texts;
 import com.ringlife.backend.compute.DailyComputationService;
 import com.ringlife.backend.compute.FinishedNights;
 import com.ringlife.backend.compute.History;
@@ -58,6 +61,10 @@ import tools.jackson.databind.ObjectMapper;
  * your own rules (ADR 0046) after each upload and every night, events (at most one per rule and day, never rewritten,
  * born with their push state, ADR 0047) and the summary for Home Assistant. Evaluation never throws, and the logs never
  * carry a health value.
+ *
+ * <p>Texts follow the device's language (ADR 0054): the configuration is written in it at every request, a new event
+ * at its creation, and an event keeps its text afterwards. For Home Assistant, which stays Italian, an event written in
+ * another language also keeps its Italian title in its values (`titleIt`).
  */
 @Service
 public class AlertService {
@@ -88,6 +95,7 @@ public class AlertService {
     private final ComputeSettings settings;
     private final TransactionTemplate transaction;
     private final AlertPush push;
+    private final DeviceLanguages languages;
     private final Clock clock;
     private final ObjectMapper json;
 
@@ -100,6 +108,7 @@ public class AlertService {
             ComputeSettings settings,
             TransactionTemplate transaction,
             AlertPush push,
+            DeviceLanguages languages,
             Clock clock,
             ObjectMapper json) {
         this.repository = repository;
@@ -110,6 +119,7 @@ public class AlertService {
         this.settings = settings;
         this.transaction = transaction;
         this.push = push;
+        this.languages = languages;
         this.clock = clock;
         this.json = json;
     }
@@ -118,14 +128,15 @@ public class AlertService {
 
     ConfigView config(String deviceId) {
         Map<String, RuleConfig> rules = rules(deviceId);
+        Texts t = languages.textsOf(deviceId);
         return new ConfigView(
                 settingsOf(deviceId),
-                AlertCatalog.ALL.stream().map(rule -> view(rule, rules.get(rule.id()))).toList(),
+                AlertCatalog.ALL.stream().map(rule -> view(rule, rules.get(rule.id()), t)).toList(),
                 repository.customRules(deviceId).stream()
                         .filter(rule -> CustomCatalog.metric(rule.metric()).isPresent())
-                        .map(AlertService::view)
+                        .map(rule -> view(rule, t))
                         .toList(),
-                CustomCatalog.METRICS.stream().map(AlertService::view).toList(),
+                CustomCatalog.METRICS.stream().map(metric -> view(metric, t)).toList(),
                 CustomCatalog.MAX_RULES);
     }
 
@@ -135,7 +146,7 @@ public class AlertService {
      */
     ConfigView update(String deviceId, UpdateRequest request) {
         if (request == null) {
-            throw ApiException.badRequest("Corpo della richiesta non valido");
+            throw ApiException.badRequest("error.body");
         }
         Settings nextSettings = request.settings() == null ? null : apply(settingsOf(deviceId), request.settings());
 
@@ -144,7 +155,7 @@ public class AlertService {
         Map<String, RuleRow> writes = new LinkedHashMap<>();
         if (request.rules() != null) {
             for (Map.Entry<String, RuleUpdate> entry : request.rules().entrySet()) {
-                Definition rule = AlertCatalog.byId(entry.getKey()).orElseThrow(() -> ApiException.badRequest("Regola sconosciuta"));
+                Definition rule = AlertCatalog.byId(entry.getKey()).orElseThrow(() -> ApiException.badRequest("error.unknownRule"));
                 RuleUpdate change = entry.getValue();
                 if (change == null) {
                     continue;
@@ -174,7 +185,7 @@ public class AlertService {
     /** Creates a rule of yours; 400 for a missing or invalid field or the 21st rule, and then nothing is written. */
     ConfigView createCustom(String deviceId, CustomRequest request) {
         if (request == null) {
-            throw ApiException.badRequest("Corpo della richiesta non valido");
+            throw ApiException.badRequest("error.body");
         }
         Rule rule = validated(new Rule(
                 CustomCatalog.ID_PREFIX + HexFormat.of().formatHex(randomBytes(4)),
@@ -188,7 +199,7 @@ public class AlertService {
         long now = clock.millis();
         transaction.executeWithoutResult(status -> {
             if (repository.countCustomRules(deviceId) >= CustomCatalog.MAX_RULES) {
-                throw ApiException.badRequest("Al massimo " + CustomCatalog.MAX_RULES + " avvisi tuoi");
+                throw ApiException.badRequest("error.maxCustom", CustomCatalog.MAX_RULES);
             }
             // Strictly after the previous rule: the list keeps the order of creation even within one millisecond.
             repository.insertCustomRule(deviceId, rule, Math.max(now, repository.lastCustomCreatedAt(deviceId) + 1));
@@ -200,7 +211,7 @@ public class AlertService {
     /** Changes the fields present; 404 for a rule that is not there, 400 as for the creation. */
     ConfigView updateCustom(String deviceId, String ruleId, CustomRequest request) {
         if (request == null) {
-            throw ApiException.badRequest("Corpo della richiesta non valido");
+            throw ApiException.badRequest("error.body");
         }
         Rule current = repository.customRule(deviceId, ruleId).orElseThrow(AlertService::unknownCustomRule);
         Rule rule = validated(new Rule(
@@ -226,34 +237,34 @@ public class AlertService {
     }
 
     private static ApiException unknownCustomRule() {
-        return new ApiException(HttpStatus.NOT_FOUND, "Regola sconosciuta");
+        return new ApiException(HttpStatus.NOT_FOUND, "error.unknownRule");
     }
 
     /** The whole rule against the catalogue: a change of measure must still fit its comparison and amount. */
     private static Rule validated(Rule rule) {
-        Metric metric = CustomCatalog.metric(rule.metric()).orElseThrow(() -> ApiException.badRequest("Parametro non valido: metric"));
+        Metric metric = CustomCatalog.metric(rule.metric()).orElseThrow(() -> ApiException.badRequest("error.invalidParameter", "metric"));
         if (!CustomCatalog.COMPARISONS.contains(rule.comparison()) || !metric.allows(rule.comparison())) {
-            throw ApiException.badRequest("Parametro non valido: comparison");
+            throw ApiException.badRequest("error.invalidParameter", "comparison");
         }
         CustomCatalog.ValueRange range = CustomCatalog.withAverage(rule.comparison()) ? CustomCatalog.DEVIATIONS : metric.value();
         if (!range.accepts(rule.amount())) {
-            throw ApiException.badRequest("Parametro non valido: amount");
+            throw ApiException.badRequest("error.invalidParameter", "amount");
         }
         if (rule.days() < CustomCatalog.DAYS.min() || rule.days() > CustomCatalog.DAYS.max()) {
-            throw ApiException.badRequest("Parametro non valido: days");
+            throw ApiException.badRequest("error.invalidParameter", "days");
         }
         if (!CustomCatalog.LEVELS.contains(rule.level())) {
-            throw ApiException.badRequest("Parametro non valido: level");
+            throw ApiException.badRequest("error.invalidParameter", "level");
         }
         if (!AlertCatalog.DELIVERIES.contains(rule.delivery())) {
-            throw ApiException.badRequest("Parametro non valido: delivery");
+            throw ApiException.badRequest("error.invalidParameter", "delivery");
         }
         return rule;
     }
 
     private static <T> T required(T value, String field) {
         if (value == null || (value instanceof String text && text.isBlank())) {
-            throw ApiException.badRequest("Campo obbligatorio: " + field);
+            throw ApiException.badRequest("error.required", field);
         }
         return value;
     }
@@ -279,7 +290,10 @@ public class AlertService {
         return settingsOf(deviceId).homeAssistant();
     }
 
-    /** The summary for `sensor.ringlife_alerts`; empty when the device does not publish its alerts in Home Assistant. */
+    /**
+     * The summary for `sensor.ringlife_alerts`; empty when the device does not publish its alerts in Home Assistant. The
+     * title is Italian whatever the device's language: Home Assistant entities are a contract with the home project.
+     */
     public Optional<HaSummary> homeAssistantSummary(String deviceId) {
         if (!publishesToHomeAssistant(deviceId)) {
             return Optional.empty();
@@ -287,9 +301,22 @@ public class AlertService {
         Optional<EventRow> latest = repository.latest(deviceId);
         return Optional.of(new HaSummary(
                 repository.unseen(deviceId),
-                latest.map(EventRow::title).orElse(null),
+                latest.map(this::italianTitle).orElse(null),
                 latest.map(EventRow::level).orElse(null),
                 latest.map(EventRow::day).orElse(null)));
+    }
+
+    /** The Italian title of an event: `titleIt` in its values when it was written in another language. */
+    private String italianTitle(EventRow event) {
+        try {
+            Map<String, Object> values = json.readValue(event.valuesJson(), MAP);
+            if (values != null && values.get("titleIt") instanceof String title && !title.isBlank()) {
+                return title;
+            }
+        } catch (RuntimeException e) {
+            // Unreadable values: the stored title.
+        }
+        return event.title();
     }
 
     // --- evaluation ---
@@ -306,8 +333,13 @@ public class AlertService {
         evaluate(deviceId, from, true, rule -> true);
     }
 
-    /** What every new event of one evaluation needs: general settings, whether pushes are on, the time. */
-    private record Context(Settings settings, boolean pushActive, long now) {}
+    /** What every new event of one evaluation needs: general settings, whether pushes are on, the time, the texts. */
+    private record Context(Settings settings, boolean pushActive, long now, Texts texts) {
+
+        boolean italian() {
+            return texts.language() == Language.IT;
+        }
+    }
 
     /**
      * Evaluates the built-in rules that are on (`builtIns`) and your rules that are on and pass `customs`, for the days
@@ -338,7 +370,7 @@ public class AlertService {
             for (DayResults results : history.days(deviceId, first.minusDays(STREAK_LOOKBACK_DAYS), today)) {
                 byDay.put(results.day(), results);
             }
-            Context context = new Context(settingsOf(deviceId), push.activeFor(deviceId), clock.millis());
+            Context context = new Context(settingsOf(deviceId), push.activeFor(deviceId), clock.millis(), languages.textsOf(deviceId));
             boolean anyOnLastNight = active.stream().anyMatch(Definition::lastNight)
                     || mine.stream().anyMatch(rule -> CustomCatalog.metric(rule.metric()).orElseThrow().night());
             for (LocalDate day = first; !day.isAfter(today); day = day.plusDays(1)) {
@@ -384,11 +416,16 @@ public class AlertService {
                         .filter(alert -> rule.id().equals(alert.rule()))
                         .findFirst()
                         .ifPresent(alert -> insert(deviceId, rule.id(), rule.version(), rule.level(), rule.route(), config.delivery(),
-                                day, fromPlugin(alert), context));
+                                day, fromPlugin(alert), context.italian() ? null : rule.name(Texts.IT), context));
                 return;
             }
-            AlertRules.evaluate(rule, config, day, days, today, settings.zone()).ifPresent(draft -> insert(
-                    deviceId, rule.id(), rule.version(), rule.level(), rule.route(), config.delivery(), day, draft, context));
+            AlertRules.evaluate(rule, config, day, days, today, settings.zone(), context.texts()).ifPresent(draft -> insert(
+                    deviceId, rule.id(), rule.version(), rule.level(), rule.route(), config.delivery(), day, draft,
+                    context.italian()
+                            ? null
+                            : AlertRules.evaluate(rule, config, day, days, today, settings.zone(), Texts.IT)
+                                    .map(AlertRules.Draft::title).orElse(null),
+                    context));
         } catch (RuntimeException e) {
             LOG.warn("Regola di avviso {} fallita: {}", rule.id(), e.getClass().getSimpleName());
         }
@@ -397,8 +434,12 @@ public class AlertService {
     private void evaluateCustom(String deviceId, Rule rule, LocalDate day, AlertRules.Days days, LocalDate today, Context context) {
         try {
             Metric metric = CustomCatalog.metric(rule.metric()).orElseThrow();
-            CustomRules.evaluate(rule, day, days, today).ifPresent(draft -> insert(
-                    deviceId, rule.id(), CustomRules.VERSION, rule.level(), metric.route(), rule.delivery(), day, draft, context));
+            CustomRules.evaluate(rule, day, days, today, context.texts()).ifPresent(draft -> insert(
+                    deviceId, rule.id(), CustomRules.VERSION, rule.level(), metric.route(), rule.delivery(), day, draft,
+                    context.italian()
+                            ? null
+                            : CustomRules.evaluate(rule, day, days, today, Texts.IT).map(AlertRules.Draft::title).orElse(null),
+                    context));
         } catch (RuntimeException e) {
             LOG.warn("Regola di avviso {} fallita: {}", rule.id(), e.getClass().getSimpleName());
         }
@@ -410,15 +451,20 @@ public class AlertService {
 
     /**
      * Writes the event unless the rule already has one that day. The delivery chosen at that moment goes with its values:
-     * the push round reads it for the time-sensitive level. The push state follows {@link AlertPush#plan}.
+     * the push round reads it for the time-sensitive level. The push state follows {@link AlertPush#plan}. `titleIt`,
+     * for an event not written in Italian, is the Italian title Home Assistant shows.
      */
     private void insert(
             String deviceId, String ruleId, String version, String level, String route, String delivery, LocalDate day,
-            AlertRules.Draft draft, Context context) {
+            AlertRules.Draft draft, String titleIt, Context context) {
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("ruleVersion", version);
         values.put("delivery", delivery);
         values.putAll(draft.values());
+        values.put("language", context.texts().language().code());
+        if (titleIt != null) {
+            values.put("titleIt", titleIt);
+        }
         AlertPush.Plan plan = push.plan(context.pushActive(), delivery, draft.deliverAfter(), context.settings(), context.now());
         repository.insertIfAbsent(deviceId, new EventRow(
                 UUID.randomUUID().toString(), ruleId, day.toString(), level, draft.title(), draft.body(), route,
@@ -440,7 +486,7 @@ public class AlertService {
     /** Events created since `since` (ms), or in the last 30 days; the most recent day first. */
     EventsView events(String deviceId, Long since) {
         if (since != null && since < 0) {
-            throw ApiException.badRequest("Parametro non valido: since");
+            throw ApiException.badRequest("error.invalidParameter", "since");
         }
         long from = since != null ? since : clock.millis() - DEFAULT_WINDOW_DAYS * DAY_MS;
         List<EventView> events = repository.events(deviceId, from, MAX_EVENTS).stream()
@@ -456,13 +502,13 @@ public class AlertService {
         boolean all = request != null && Boolean.TRUE.equals(request.all());
         List<String> ids = request == null || request.ids() == null ? List.of() : request.ids();
         if (!all && ids.isEmpty()) {
-            throw ApiException.badRequest("Campo obbligatorio: ids oppure all");
+            throw ApiException.badRequest("error.requiredIdsOrAll");
         }
         if (ids.size() > MAX_SEEN_IDS) {
-            throw ApiException.badRequest("Troppi elementi nella richiesta");
+            throw ApiException.badRequest("error.tooManyItems");
         }
         if (ids.stream().anyMatch(id -> id == null || id.isBlank() || id.length() > 64)) {
-            throw ApiException.badRequest("Identificativo non valido");
+            throw ApiException.badRequest("error.invalidId");
         }
         long now = clock.millis();
         int marked = all ? repository.markAllSeen(deviceId, now) : repository.markSeen(deviceId, ids.stream().distinct().toList(), now);
@@ -488,7 +534,7 @@ public class AlertService {
         }
         if (change.lockScreen() != null) {
             if (!AlertCatalog.LOCK_SCREENS.contains(change.lockScreen())) {
-                throw ApiException.badRequest("Parametro non valido: lockScreen");
+                throw ApiException.badRequest("error.invalidParameter", "lockScreen");
             }
             lockScreen = change.lockScreen();
         }
@@ -500,7 +546,7 @@ public class AlertService {
 
     private static String time(String value, String key) {
         if (!value.matches(TIME)) {
-            throw ApiException.badRequest("Parametro non valido: " + key);
+            throw ApiException.badRequest("error.invalidParameter", key);
         }
         return value;
     }
@@ -510,37 +556,37 @@ public class AlertService {
         String prefix = rule.id() + ".";
         if (change.sensitivity() != null) {
             if (!rule.params().sensitivity()) {
-                throw ApiException.badRequest("Parametro non previsto: " + prefix + "sensitivity");
+                throw ApiException.badRequest("error.unexpectedParameter", prefix + "sensitivity");
             }
             if (!AlertCatalog.SENSITIVITIES.containsKey(change.sensitivity())) {
-                throw ApiException.badRequest("Parametro non valido: " + prefix + "sensitivity");
+                throw ApiException.badRequest("error.invalidParameter", prefix + "sensitivity");
             }
             chosen.put("sensitivity", change.sensitivity());
         }
         if (change.days() != null) {
             AlertCatalog.DaysRange range = rule.params().days();
             if (range == null) {
-                throw ApiException.badRequest("Parametro non previsto: " + prefix + "days");
+                throw ApiException.badRequest("error.unexpectedParameter", prefix + "days");
             }
             if (change.days() < range.min() || change.days() > range.max()) {
-                throw ApiException.badRequest("Parametro non valido: " + prefix + "days");
+                throw ApiException.badRequest("error.invalidParameter", prefix + "days");
             }
             chosen.put("days", change.days());
         }
         if (change.threshold() != null) {
             ThresholdRange range = rule.params().threshold();
             if (range == null) {
-                throw ApiException.badRequest("Parametro non previsto: " + prefix + "threshold");
+                throw ApiException.badRequest("error.unexpectedParameter", prefix + "threshold");
             }
             double value = change.threshold();
             if (!Double.isFinite(value) || value < range.min() || value > range.max()) {
-                throw ApiException.badRequest("Parametro non valido: " + prefix + "threshold");
+                throw ApiException.badRequest("error.invalidParameter", prefix + "threshold");
             }
             chosen.put("threshold", value);
         }
         if (change.delivery() != null) {
             if (!AlertCatalog.DELIVERIES.contains(change.delivery())) {
-                throw ApiException.badRequest("Parametro non valido: " + prefix + "delivery");
+                throw ApiException.badRequest("error.invalidParameter", prefix + "delivery");
             }
             chosen.put("delivery", change.delivery());
         }
@@ -594,28 +640,28 @@ public class AlertService {
         }
     }
 
-    private static RuleView view(Definition rule, RuleConfig config) {
+    private static RuleView view(Definition rule, RuleConfig config, Texts t) {
         ThresholdRange range = rule.params().threshold();
         ThresholdView threshold = range == null
                 ? null
-                : new ThresholdView(range.unit(), number(range.min()), number(range.max()), number(range.step()));
+                : new ThresholdView(range.unit(t), number(range.min()), number(range.max()), number(range.step()));
         return new RuleView(
-                rule.id(), rule.name(), rule.description(), rule.level(), rule.usesAverage(),
+                rule.id(), rule.name(t), rule.description(t), rule.level(), rule.usesAverage(),
                 new ParamsView(rule.params().sensitivity(), rule.params().days(), threshold),
                 config.enabled(), config.sensitivity(), config.days(),
                 config.threshold() == null ? null : number(config.threshold()), config.delivery());
     }
 
-    private static CustomRuleView view(Rule rule) {
+    private static CustomRuleView view(Rule rule, Texts t) {
         return new CustomRuleView(
-                rule.id(), CustomCatalog.name(rule), rule.metric(), rule.comparison(), number(rule.amount()), rule.days(), rule.level(),
+                rule.id(), CustomCatalog.name(rule, t), rule.metric(), rule.comparison(), number(rule.amount()), rule.days(), rule.level(),
                 rule.delivery(), rule.enabled());
     }
 
-    private static MetricView view(Metric metric) {
+    private static MetricView view(Metric metric, Texts t) {
         CustomCatalog.ValueRange range = metric.value();
         return new MetricView(
-                metric.id(), metric.name(), metric.unit(), metric.night(), metric.average(),
+                metric.id(), metric.name(t), metric.unit(t), metric.night(), metric.average(),
                 range == null ? null : new ValueView(number(range.min()), number(range.max()), number(range.step())));
     }
 

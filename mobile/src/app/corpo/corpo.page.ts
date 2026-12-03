@@ -16,7 +16,8 @@ import { WeekMinutesComponent } from '../session/week-minutes.component';
 import { SettingsService } from '../settings/settings.service';
 import { HrChartComponent } from '../shared/hr-chart.component';
 import { dayName } from '../shared/day-history';
-import { celsiusText, romeDay, timeText } from '../temperatura/temperatura.model';
+import { romeDay, timeText } from '../temperatura/temperatura.model';
+import { formatDecimal, t } from '../i18n/i18n';
 
 const CLOCK_MS = 60_000;
 
@@ -40,7 +41,7 @@ const CLOCK_MS = 60_000;
     <ion-content [fullscreen]="true">
       <main class="page">
         <header class="header">
-          <h1 class="title">Corpo <app-info topic="corpo"></app-info></h1>
+          <h1 class="title">{{ t('corpo.title') }} <app-info topic="corpo"></app-info></h1>
         </header>
 
         @if (showHeart()) {
@@ -54,26 +55,26 @@ const CLOCK_MS = 60_000;
         } @else {
           <section aria-labelledby="battito-vuoto">
             <h2 id="battito-vuoto" class="section-title">
-              Battito di oggi <app-info topic="battito-oggi"></app-info>
+              {{ t('corpo.heart') }} <app-info topic="battito-oggi"></app-info>
             </h2>
             <p class="empty">
-              Nessuna misura del battito ancora: compare dopo la prossima lettura dell'anello.
+              {{ t('corpo.heartEmpty') }}
             </p>
           </section>
         }
 
-        <nav class="rows" aria-label="Misure">
+        <nav class="rows" [attr.aria-label]="t('corpo.measures')">
           <a class="row" routerLink="/temperatura">
             <span class="row-text">
-              <span class="row-name">Temperatura</span>
+              <span class="row-name">{{ t('corpo.temperature') }}</span>
               <span class="row-value">{{ temperatureText() }}</span>
             </span>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
           </a>
           <a class="row" routerLink="/misura">
             <span class="row-text">
-              <span class="row-name">Misura ora</span>
-              <span class="row-value">Battito, ossigeno, HRV, stress, temperatura</span>
+              <span class="row-name">{{ t('corpo.measureNow') }}</span>
+              <span class="row-value">{{ t('corpo.measureNowWhat') }}</span>
             </span>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
           </a>
@@ -82,13 +83,13 @@ const CLOCK_MS = 60_000;
         @if (trainingOn()) {
           <section aria-labelledby="sessioni">
             <h2 id="sessioni" class="section-title">
-              Allenamento e respirazione <app-info topic="allenamento"></app-info>
+              {{ t('corpo.sessions') }} <app-info topic="allenamento"></app-info>
             </h2>
             @for (item of sessionPreviews(); track item.mode) {
               <a class="session-preview" [routerLink]="['/sessione', item.mode]">
                 <span class="session-head">
                   <span class="session-name">{{ item.name }}</span>
-                  <span class="session-start">Inizia ›</span>
+                  <span class="session-start">{{ t('corpo.start') }}</span>
                 </span>
                 <span class="session-last">{{ item.last }}</span>
                 @if (item.points; as points) {
@@ -98,23 +99,23 @@ const CLOCK_MS = 60_000;
             }
             @if (hasTraining()) {
               <div class="weeks">
-                <p class="weeks-title">Minuti di allenamento, ultime 8 settimane</p>
+                <p class="weeks-title">{{ t('corpo.weeks') }}</p>
                 <app-week-minutes [weeks]="weeks()"></app-week-minutes>
               </div>
             }
-            <a class="session-history" routerLink="/sessioni">Storico delle sessioni</a>
+            <a class="session-history" routerLink="/sessioni">{{ t('corpo.history') }}</a>
           </section>
         }
 
         <p class="disclaimer">
-          RingLife non è un dispositivo medico. Battito, temperatura e calorie sono stime
-          dell'anello.
+          {{ t('corpo.disclaimer') }}
         </p>
       </main>
     </ion-content>
   `,
 })
 export class CorpoPage {
+  protected readonly t = t;
   private readonly oggiData = inject(OggiDataService);
   private readonly settings = inject(SettingsService);
   private readonly temperature = inject(TemperatureLogService);
@@ -132,10 +133,14 @@ export class CorpoPage {
   protected readonly temperatureText = computed(() => {
     const last = this.temperature.latest();
     if (!last) {
-      return 'Ultima misura e misure di oggi';
+      return t('corpo.temperatureEmpty');
     }
-    const day = dayName(romeDay(last.ts), new Date());
-    return `${celsiusText(last.celsius)} °C, ${day === 'oggi' ? '' : `${day} `}alle ${timeText(last.ts)}`;
+    const now = new Date();
+    const params = { celsius: formatDecimal(last.celsius), time: timeText(last.ts) };
+    // Oggi si confronta sul giorno di Roma, non sulla parola: `dayName` scrive «oggi» nella lingua di adesso.
+    return romeDay(last.ts) === romeDay(now.getTime())
+      ? t('corpo.temperatureToday', params)
+      : t('corpo.temperatureDay', { ...params, day: dayName(romeDay(last.ts), now) });
   });
 
   /** Il plugin Allenamento e respirazione vive solo nell'app (ADR 0024, ADR 0042). */
@@ -146,15 +151,15 @@ export class CorpoPage {
   protected readonly sessionPreviews = computed(() =>
     (
       [
-        ['allenamento', 'Allenamento', this.history.lastTraining()],
-        ['respirazione', 'Respirazione guidata', this.history.lastBreathing()],
+        ['allenamento', t('corpo.training'), this.history.lastTraining()],
+        ['respirazione', t('corpo.breathing'), this.history.lastBreathing()],
       ] as const
     ).map(([mode, name, last]) => ({
       mode,
       name,
       last: last
-        ? `Ultima: ${sessionDate(last.start)} · ${sessionSummary(last)}`
-        : 'Nessuna sessione ancora: tocca per iniziare.',
+        ? t('corpo.lastSession', { date: sessionDate(last.start), summary: sessionSummary(last) })
+        : t('corpo.noSession'),
       points: last && last.samples.length > 1 ? last.samples : null,
     })),
   );

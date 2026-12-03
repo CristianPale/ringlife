@@ -77,7 +77,8 @@ public class DiaryService {
                     JsonNode payload = json.readTree(rs.getString(4));
                     return new Entry(
                             rs.getString(1), rs.getLong(2), rs.getString(3),
-                            text(payload, "drink"), text(payload, "text"));
+                            text(payload, "drink"), text(payload, "text"),
+                            payload.hasNonNull("level") ? payload.get("level").asInt() : null);
                 },
                 deviceId);
         List<Episode> episodes = jdbc.query(
@@ -116,6 +117,8 @@ public class DiaryService {
         Map<String, Object> payload = new LinkedHashMap<>();
         if ("note".equals(entry.kind())) {
             payload.put("text", entry.text());
+        } else if ("energy".equals(entry.kind())) {
+            payload.put("level", entry.level());
         } else {
             payload.put("drink", entry.drink());
         }

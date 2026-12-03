@@ -10,6 +10,7 @@ import {
   parseSpo2,
   parseSteps,
   parseStressHistory,
+  parseMeasure,
   parseTemperature,
 } from '../ble/ring-protocol';
 
@@ -21,11 +22,38 @@ export interface BackgroundReading {
   tzOffsetMin: number;
   battery: number | null;
   reading: RingReading;
+  /** Misure a comando fatte dal nativo (docs/adr/0053): in coda senza spostare le posizioni dello storico. */
+  measured: SamplePayload[];
 }
 
 interface RawRequest {
   tag: string;
   frames: { ch: string; hex: string }[];
+}
+
+/**
+ * La misura a comando della temperatura fatta dal nativo (docs/adr/0053): il valore di mezzo dei pacchetti `69 0b` con
+ * un valore, come la misura in primo piano. `null` senza valori o con un errore dell'anello.
+ */
+export function temperatureMeasureOf(commandFrames: readonly Uint8Array[]): number | null {
+  const values: number[] = [];
+  for (const frame of commandFrames) {
+    const parsed = parseMeasure(frame, 'temperature');
+    if (parsed === undefined) {
+      continue;
+    }
+    if (parsed.error !== 0) {
+      return null;
+    }
+    if (parsed.value !== null) {
+      values.push(parsed.value);
+    }
+  }
+  if (values.length === 0) {
+    return null;
+  }
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor((sorted.length - 1) / 2)];
 }
 
 interface RawRun {
@@ -85,6 +113,7 @@ export function parseBackgroundRuns(json: string): BackgroundReading[] {
     const offset = run.tzOffsetMin;
     const today = localMidnight(run.at, offset);
     const samples: SamplePayload[] = [];
+    const measured: SamplePayload[] = [];
     let sessions: RingReading['sessions'] = [];
     for (const request of run.requests) {
       const [kind, arg] = request.tag.split(':');
@@ -112,6 +141,14 @@ export function parseBackgroundRuns(json: string): BackgroundReading[] {
         case 'temp':
           samples.push(...parseTemperature(bigData(request, 0x25), run.at, offset));
           break;
+        case 'tempMeasure': {
+          const celsius = temperatureMeasureOf(frames(request, 'command'));
+          if (celsius !== null) {
+            // L'orario è l'inizio della lettura: la misura finisce al massimo un minuto dopo.
+            measured.push({ metric: 'TEMP', ts: run.at, value: celsius });
+          }
+          break;
+        }
         default:
           break;
       }
@@ -121,6 +158,7 @@ export function parseBackgroundRuns(json: string): BackgroundReading[] {
       tzOffsetMin: offset,
       battery: typeof run.battery === 'number' ? run.battery : null,
       reading: { samples: samples.filter((s) => s.ts <= run.at), sessions },
+      measured,
     };
   });
 }

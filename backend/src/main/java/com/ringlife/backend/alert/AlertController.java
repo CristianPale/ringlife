@@ -86,7 +86,7 @@ class AlertController {
             try {
                 from = Long.parseLong(since);
             } catch (NumberFormatException e) {
-                throw ApiException.badRequest("Parametro non valido: since");
+                throw ApiException.badRequest("error.invalidParameter", "since");
             }
         }
         return service.events(deviceId, from);

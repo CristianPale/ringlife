@@ -1,7 +1,8 @@
 import { RingDevice, firmwareLabel, firmwareNote } from '../ring/ring-device.model';
 import { LastReading } from '../ring/ring-queue.model';
 import { syncedText } from '../ring/ring-status';
-import { Wear, WearFinger, WearHand } from './settings.model';
+import { Wear } from './settings.model';
+import { t } from '../i18n/i18n';
 
 /**
  * Gli stati della scheda dell'anello (docs/adr/0030). L'app non tiene l'anello collegato: «collegato» vuol dire che
@@ -44,12 +45,12 @@ export interface RingCardView {
   canForget: boolean;
 }
 
-const HAND: Record<WearHand, string> = { left: 'sinistro', right: 'destro' };
-const FINGER: Record<WearFinger, string> = { index: 'indice', middle: 'medio', ring: 'anulare' };
-
-/** «indice sinistro», «anulare destro». */
+/** «indice sinistro», «anulare destro»; «left index finger» in English. */
 export function wearLabel(wear: Pick<Wear, 'hand' | 'finger'>): string {
-  return `${FINGER[wear.finger]} ${HAND[wear.hand]}`;
+  return t('settings.card.wear', {
+    finger: t(`settings.card.finger.${wear.finger}`),
+    hand: t(`settings.card.hand.${wear.hand}`),
+  });
 }
 
 function lowerFirst(text: string): string {
@@ -59,14 +60,18 @@ function lowerFirst(text: string): string {
 function deviceRows(device: RingDevice, input: RingCardInput, withBattery: boolean): RingCardRow[] {
   const firmware = firmwareLabel(device.firmware);
   const rows: RingCardRow[] = [
-    { label: 'Firmware', value: firmware ?? 'non ancora letto', mono: firmware !== null },
+    { label: t('settings.card.firmware'), value: firmware ?? t('settings.card.notRead'), mono: firmware !== null },
     // iOS non dà l'indirizzo delle periferiche alle app: c'è solo su Android.
-    { label: 'Indirizzo (MAC)', value: device.address ?? 'iPhone non lo mostra alle app', mono: device.address !== null },
+    {
+      label: t('settings.card.address'),
+      value: device.address ?? t('settings.card.addressHidden'),
+      mono: device.address !== null,
+    },
   ];
   if (withBattery && input.last?.battery != null) {
-    rows.push({ label: 'Batteria', value: `${input.last.battery}%`, mono: true });
+    rows.push({ label: t('settings.card.battery'), value: `${input.last.battery}%`, mono: true });
   }
-  rows.push({ label: 'Al dito', value: wearLabel(input.wear), mono: false });
+  rows.push({ label: t('settings.card.worn'), value: wearLabel(input.wear), mono: false });
   return rows;
 }
 
@@ -76,18 +81,18 @@ export function describeRingCard(input: RingCardInput): RingCardView {
     return {
       ...empty,
       state: 'demo',
-      title: 'Anello di prova',
-      status: 'Dati inventati, non tuoi',
-      note: "Per leggere l'anello vero spegni «Anello di prova» nella sezione Anello.",
+      title: t('settings.card.demo'),
+      status: t('settings.card.demoStatus'),
+      note: t('settings.card.demoNote'),
     };
   }
   if (!input.native) {
     return {
       ...empty,
       state: 'web',
-      title: 'Anello',
-      status: "Nel browser l'anello non si legge",
-      note: "Collegalo dall'app sul telefono: qui vedi i dati che arrivano dal server.",
+      title: t('settings.card.ring'),
+      status: t('settings.card.webStatus'),
+      note: t('settings.card.webNote'),
     };
   }
   const device = input.device;
@@ -95,11 +100,11 @@ export function describeRingCard(input: RingCardInput): RingCardView {
     return {
       ...empty,
       state: 'unlinked',
-      title: device.name ?? 'Anello',
-      status: 'Scollegato da RingLife',
+      title: device.name ?? t('settings.card.ring'),
+      status: t('settings.card.unlinkedStatus'),
       rows: deviceRows(device, input, false),
-      note: 'RingLife non lo legge, nemmeno in background, finché non tocchi Riconnetti.',
-      action: { kind: 'reconnect', label: 'Riconnetti' },
+      note: t('settings.card.unlinkedNote'),
+      action: { kind: 'reconnect', label: t('settings.card.reconnect') },
       canForget: true,
     };
   }
@@ -107,34 +112,34 @@ export function describeRingCard(input: RingCardInput): RingCardView {
     return {
       ...empty,
       state: 'unreachable',
-      title: device.name ?? 'Anello',
-      status: "Non raggiunto all'ultima lettura",
+      title: device.name ?? t('settings.card.ring'),
+      status: t('settings.card.unreachableStatus'),
       rows: deviceRows(device, input, false),
       note: input.ringError,
-      action: { kind: 'reconnect', label: 'Riconnetti' },
+      action: { kind: 'reconnect', label: t('settings.card.reconnect') },
     };
   }
   if (device) {
-    const synced = input.last ? ` · ${lowerFirst(syncedText(input.last.at, input.now))}` : '';
+    const status = input.last
+      ? t('settings.card.connectedSynced', { synced: lowerFirst(syncedText(input.last.at, input.now)) })
+      : t('settings.card.connected');
     return {
       ...empty,
       state: 'connected',
-      title: device.name ?? 'Anello',
-      status: `Collegato${synced}`,
+      title: device.name ?? t('settings.card.ring'),
+      status,
       rows: deviceRows(device, input, true),
       note: firmwareNote(device, input.now.getTime()),
-      action: { kind: 'disconnect', label: 'Disconnetti' },
-      hint: 'Disconnetti mette in pausa la lettura, anche in background, finché non lo riconnetti.',
+      action: { kind: 'disconnect', label: t('settings.card.disconnect') },
+      hint: t('settings.card.disconnectHint'),
     };
   }
   return {
     ...empty,
     state: 'none',
-    title: 'Nessun anello collegato',
-    status: input.ringError ? 'Collegamento non riuscito' : 'Collega il tuo anello per leggere i dati',
-    note:
-      input.ringError ??
-      "Tienilo carico e vicino al telefono: l'app lo cerca per nome e, se ne sente più di uno, ti chiede quale.",
-    action: { kind: 'connect', label: 'Collega dispositivo' },
+    title: t('settings.card.none'),
+    status: input.ringError ? t('settings.card.connectFailed') : t('settings.card.connectPrompt'),
+    note: input.ringError ?? t('settings.card.noneNote'),
+    action: { kind: 'connect', label: t('settings.card.connect') },
   };
 }

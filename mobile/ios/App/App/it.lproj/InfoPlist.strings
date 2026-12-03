@@ -1,0 +1,3 @@
+/* Permission texts in Italian (docs/adr/0054). iOS shows them in the phone's language. */
+"NSBluetoothAlwaysUsageDescription" = "RingLife usa il Bluetooth per collegarsi al tuo anello e leggere i dati di salute.";
+"NSLocalNetworkUsageDescription" = "RingLife si collega al tuo server di casa sulla rete Wi-Fi per sincronizzare i dati.";

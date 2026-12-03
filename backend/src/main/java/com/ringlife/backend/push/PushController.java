@@ -51,19 +51,19 @@ class PushController {
     @PutMapping
     PushStatus register(@PathVariable String deviceId, @RequestBody RegistrationRequest request) {
         if (request == null) {
-            throw ApiException.badRequest("Corpo della richiesta non valido");
+            throw ApiException.badRequest("error.body");
         }
         String token = required(request.token(), "token").trim().toLowerCase(Locale.ROOT);
         if (!token.matches(TOKEN)) {
-            throw ApiException.badRequest("Parametro non valido: token");
+            throw ApiException.badRequest("error.invalidParameter", "token");
         }
         String key = required(request.key(), "key").trim();
         if (!isKey(key)) {
-            throw ApiException.badRequest("Parametro non valido: key");
+            throw ApiException.badRequest("error.invalidParameter", "key");
         }
         String environment = required(request.environment(), "environment");
         if (!ApnsSettings.PRODUCTION.equals(environment) && !ApnsSettings.SANDBOX.equals(environment)) {
-            throw ApiException.badRequest("Parametro non valido: environment");
+            throw ApiException.badRequest("error.invalidParameter", "environment");
         }
         registrations.save(deviceId, token, key, environment, clock.millis());
         return status(deviceId);
@@ -78,7 +78,7 @@ class PushController {
 
     private static String required(String value, String field) {
         if (value == null || value.isBlank()) {
-            throw ApiException.badRequest("Campo obbligatorio: " + field);
+            throw ApiException.badRequest("error.required", field);
         }
         return value;
     }

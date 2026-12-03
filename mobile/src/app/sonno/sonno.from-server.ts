@@ -12,9 +12,11 @@ import {
   efficiency,
   NightSleep,
   formatHoursMinutes,
+  sleepSignalLabel,
   totalsByStage,
 } from './sonno.model';
 import { bodyRows, stageRows } from './sonno.rows';
+import { dateFormat, t } from '../i18n/i18n';
 
 interface ServerComponent {
   id: string;
@@ -29,7 +31,7 @@ function isSignalId(id: string): id is SleepSignalId {
 }
 
 function clock(ms: number): string {
-  return new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' }).format(ms);
+  return dateFormat({ hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' }).format(ms);
 }
 
 function lastWith(days: readonly DayView[], has: (day: DayView) => unknown): DayView | undefined {
@@ -63,7 +65,7 @@ export function segmentsFrom(sleep: NonNullable<DayView['sleep']>): SleepSegment
 function nightsFrom(days: readonly DayView[], latest: DayView): NightSleep[] {
   const end = days.indexOf(latest) + 1;
   return days.slice(Math.max(0, end - 7), end).map((d) => ({
-    label: new Intl.DateTimeFormat('it-IT', { weekday: 'short', timeZone: 'Europe/Rome' })
+    label: dateFormat({ weekday: 'short', timeZone: 'Europe/Rome' })
       .format(new Date(`${d.day}T12:00:00Z`))
       .replace('.', ''),
     minutes: typeof d.features?.['sleep_asleep_min'] === 'number' ? Math.round(d.features['sleep_asleep_min']) : null,
@@ -107,7 +109,8 @@ export function sonnoFromServer(base: SonnoData, days: readonly DayView[]): Sonn
   const totalWeight = used.reduce((sum, c) => sum + c.weight, 0);
 
   const readout = (id: SleepSignalId): { valueText: string; baselineText?: string } => {
-    const share = (minutes: number) => (asleep > 0 ? `${Math.round((minutes / asleep) * 100)}% del sonno` : undefined);
+    const share = (minutes: number) =>
+      asleep > 0 ? t('sonno.readout.share', { percent: Math.round((minutes / asleep) * 100) }) : undefined;
     switch (id) {
       case 'sleep-duration':
         return { valueText: formatHoursMinutes(asleep) };
@@ -118,15 +121,15 @@ export function sonnoFromServer(base: SonnoData, days: readonly DayView[]): Sonn
       case 'sleep-rem':
         return { valueText: formatHoursMinutes(totals.rem), baselineText: share(totals.rem) };
       case 'sleep-awakenings':
-        return { valueText: `${Math.round(features['sleep_awakenings'] ?? 0)} · ${totals.awake} min svegli` };
+        return { valueText: t('sonno.readout.awakenings', { count: Math.round(features['sleep_awakenings'] ?? 0), awake: totals.awake }) };
       case 'sleep-regularity':
-        return { valueText: `${regularity.score} su 100` };
+        return { valueText: t('sonno.readout.outOf100', { score: regularity.score }) };
       default: {
         const value = features['min_hr'];
         const median = references['min_hr']?.median;
         return {
           valueText: value === undefined ? '—' : `${Math.round(value)} bpm`,
-          baselineText: median === undefined ? undefined : `La tua media: ${Math.round(median)} bpm`,
+          baselineText: median === undefined ? undefined : t('sonno.readout.average', { value: Math.round(median) }),
         };
       }
     }
@@ -134,11 +137,10 @@ export function sonnoFromServer(base: SonnoData, days: readonly DayView[]): Sonn
 
   const signals = used.map((c) => {
     const id = c.id as SleepSignalId;
-    const template = base.signals.find((s) => s.id === id);
     const entry: { fullName?: string; help: string } = GLOSSARY[id];
     return {
       id,
-      label: template?.label ?? id,
+      label: sleepSignalLabel(id),
       weight: totalWeight > 0 ? c.weight / totalWeight : c.weight,
       score: c.score,
       zone: zoneForScore(c.score),

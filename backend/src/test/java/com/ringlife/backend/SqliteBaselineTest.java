@@ -42,7 +42,7 @@ class SqliteBaselineTest {
     void flywayAppliesBaselineMigration() {
         Integer applied = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM flyway_schema_history WHERE success = 1", Integer.class);
-        assertThat(applied).isEqualTo(11);
+        assertThat(applied).isEqualTo(13);
     }
 
     @Test

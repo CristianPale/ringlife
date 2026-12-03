@@ -9,13 +9,31 @@ export interface PluginRow {
   value: string;
 }
 
+/** Un punto segnato su una curva: minuti dopo la mezzanotte locale e nome breve («Picco», «Calo»). */
+export interface CurveMark {
+  min: number;
+  label: string;
+}
+
+/** Una curva nel corso del giorno (docs/adr/0052): valori 0-100 ogni `stepMin` minuti da `fromMin`. */
+export interface CurveCard {
+  type: 'curve';
+  title: string;
+  fromMin: number;
+  stepMin: number;
+  points: readonly number[];
+  marks: readonly CurveMark[];
+  caption: string | null;
+}
+
 /** Le card che l'app sa disegnare. Un tipo che non conosce non arriva fin qui: `readCards` lo scarta. */
 export type PluginCard =
   | { type: 'score'; title: string; value: number; zone: Zone; caption: string | null }
   | { type: 'trend'; title: string; points: readonly (number | null)[]; unit: string | null; caption: string | null }
   | { type: 'list'; title: string; rows: readonly PluginRow[] }
   | { type: 'text'; title: string | null; body: string }
-  | { type: 'action'; label: string; action: PluginAction };
+  | { type: 'action'; label: string; action: PluginAction }
+  | CurveCard;
 
 export interface PluginInsight {
   level: 'info' | 'attenzione';
@@ -122,10 +140,45 @@ function readCard(raw: unknown): PluginCard | null {
       return isText(card['label']) && (PLUGIN_ACTIONS as readonly string[]).includes(card['action'] as string)
         ? { type: 'action', label: card['label'], action: card['action'] as PluginAction }
         : null;
+    case 'curve':
+      return readCurve(card);
     default:
       // Un tipo nuovo di un server più recente: si ignora, non rompe l'app.
       return null;
   }
+}
+
+const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+
+/** La curva, solo se tutti i punti sono numeri 0-100 e il passo è positivo: una curva bucata non si disegna. */
+function readCurve(card: Record<string, unknown>): CurveCard | null {
+  const points = card['points'];
+  if (
+    !isText(card['title']) ||
+    !isNumber(card['fromMin']) ||
+    !isNumber(card['stepMin']) ||
+    card['stepMin'] <= 0 ||
+    !Array.isArray(points) ||
+    points.length === 0 ||
+    !points.every((p) => isNumber(p) && p >= 0 && p <= 100)
+  ) {
+    return null;
+  }
+  const marks = Array.isArray(card['marks'])
+    ? card['marks']
+        .filter((m): m is Record<string, unknown> => typeof m === 'object' && m !== null)
+        .filter((m) => isNumber(m['min']) && isText(m['label']))
+        .map((m) => ({ min: m['min'] as number, label: m['label'] as string }))
+    : [];
+  return {
+    type: 'curve',
+    title: card['title'],
+    fromMin: card['fromMin'],
+    stepMin: card['stepMin'],
+    points: points as number[],
+    marks,
+    caption: optionalText(card['caption']),
+  };
 }
 
 /** Le card riconosciute, nell'ordine del server. Quelle sconosciute o malformate si scartano. */

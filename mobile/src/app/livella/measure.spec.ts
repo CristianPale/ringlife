@@ -1,4 +1,5 @@
 import { durationReading, measureWords, signedDegrees } from './measure';
+import { setLanguage } from '../i18n/language';
 
 const WORDING = { below: 'Più bassa del solito', above: 'Più alta del solito' };
 
@@ -41,5 +42,18 @@ describe('signedDegrees', () => {
     expect(signedDegrees(0.2)).toBe('+0,2');
     expect(signedDegrees(-0.44)).toBe('−0,4');
     expect(signedDegrees(0)).toBe('0,0');
+  });
+});
+
+describe('measure words in English', () => {
+  afterEach(() => setLanguage('it'));
+
+  it('writes calibration, units and decimals in English', () => {
+    setLanguage('en');
+    expect(measureWords(null, 'up', 'x', WORDING).sub).toBe('Calibrating');
+    expect(durationReading(1)).toEqual({ value: '1', unit: 'minute' });
+    expect(durationReading(48)).toEqual({ value: '48', unit: 'minutes' });
+    expect(durationReading(248)).toEqual({ value: '4:08', unit: 'hours' });
+    expect(signedDegrees(-0.44)).toBe('−0.4');
   });
 });

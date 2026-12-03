@@ -1,15 +1,19 @@
+import { setLanguage } from '../i18n/language';
 import {
   AlertEvent,
   AlertSettings,
   CustomMetric,
   afterQuietHours,
+  comparisonLabel,
   comparisonsOf,
   customRuleName,
   defaultCustomDraft,
+  deliveryLabel,
   italianNumber,
   planNotifications,
   proposedQuietHours,
   proposedThresholds,
+  ruleNumber,
   validCustomDraft,
 } from './alerts.model';
 
@@ -164,5 +168,47 @@ describe('custom alerts (docs/adr/0046)', () => {
     );
     expect(plans).toHaveLength(1);
     expect(plans[0].events).toEqual(['c', 'd']);
+  });
+});
+
+describe('alerts model in English (docs/adr/0054)', () => {
+  afterEach(() => setLanguage('it'));
+
+  it('names a rule and writes numbers the English way', () => {
+    setLanguage('en');
+    expect(ruleNumber(3000)).toBe('3,000');
+    expect(ruleNumber(6.5)).toBe('6.5');
+    const steps = { ...STEPS, name: 'Steps' };
+    const resting = { ...RESTING, name: 'Resting heart rate' };
+    expect(customRuleName(steps, { comparison: 'below', amount: 3000, days: 3 })).toBe('Steps below 3,000 for 3 days in a row');
+    expect(customRuleName(resting, { comparison: 'above_average', amount: 1, days: 2 })).toBe(
+      'Resting heart rate above your average by 1 deviation for 2 nights in a row',
+    );
+    expect(customRuleName(resting, { comparison: 'below_average', amount: 1.5, days: 1 })).toBe(
+      'Resting heart rate below your average by 1.5 deviations',
+    );
+    expect(customRuleName(resting, { comparison: 'above', amount: 70, days: 1 })).toBe('Resting heart rate above 70 beats per minute');
+    expect(comparisonLabel('above_average')).toBe('Above your average');
+    expect(deliveryLabel('elenco')).toBe('Only in the list');
+  });
+
+  it('writes the grouped notifications in English, with ordinal days', () => {
+    setLanguage('en');
+    const now = new Date(2026, 10, 24, 8, 0);
+    const old = planNotifications(
+      [
+        event('a', { day: '2026-11-21', title: 'Title a' }),
+        event('b', { day: '2026-11-22', title: 'Title a' }),
+        event('c', { day: '2026-11-23', title: 'Title a' }),
+      ],
+      () => 'notifica',
+      SETTINGS,
+      now,
+      '2026-11-25',
+    );
+    expect(old[0].title).toBe('While the server was not responding: 3 alerts');
+    expect(old[0].body).toBe('Title a, on the 21st, 22nd and 23rd.');
+    const generic = planNotifications([event('a')], () => 'notifica', { ...SETTINGS, lockScreen: 'generico' }, now, '2026-11-24');
+    expect(generic[0]).toMatchObject({ title: 'RingLife', body: 'A new alert.' });
   });
 });

@@ -1,4 +1,5 @@
-import { bubblePosition, livellaLayout, standingOf, usualRange } from './livella';
+import { STANDING_LABELS, bubblePosition, livellaLayout, standingLabel, standingOf, usualRange } from './livella';
+import { setLanguage } from '../i18n/language';
 
 describe('standingOf', () => {
   it('sta dentro il solito fino alle tacche, estremi compresi', () => {
@@ -66,5 +67,17 @@ describe('usualRange', () => {
   it('senza unità dal server non c’è fascia in numeri', () => {
     expect(usualRange(74, undefined)).toBeNull();
     expect(usualRange(74, 0)).toBeNull();
+  });
+});
+
+describe('standing labels', () => {
+  afterEach(() => setLanguage('it'));
+
+  it('follow the language at every read', () => {
+    expect(STANDING_LABELS.meglio).toBe('Meglio del solito');
+    setLanguage('en');
+    expect(STANDING_LABELS.meglio).toBe('Better than usual');
+    expect(standingLabel('solito')).toBe('As usual');
+    expect(standingLabel('peggio')).toBe('Worse than usual');
   });
 });

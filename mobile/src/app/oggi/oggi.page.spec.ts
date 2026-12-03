@@ -10,6 +10,7 @@ import { RingSyncService } from '../ring/ring-sync.service';
 import { OggiDataService } from './oggi-data.service';
 import { formatThousands } from '../shared/format';
 import { OggiPage, formatDay } from './oggi.page';
+import { setLanguage } from '../i18n/language';
 
 describe('OggiPage', () => {
   const clock = new FakeClock(new Date(2026, 10, 3, 7, 44));
@@ -154,6 +155,32 @@ describe('OggiPage', () => {
   it('always shows the medical disclaimer', async () => {
     const root = await render();
     expect(root.querySelector('.disclaimer')?.textContent).toContain('non è un dispositivo medico');
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('switches the whole screen to English live, disclaimer included', async () => {
+      const root = await render();
+      expect(root.querySelector('button.register')?.textContent?.trim()).toBe('Registra');
+      setLanguage('en');
+      root.fixture.detectChanges();
+      expect(root.querySelector('button.register')?.textContent?.trim()).toBe('Log');
+      expect(root.querySelector('.disclaimer')?.textContent).toBe(
+        'RingLife is not a medical device. Estimates and suggestions are not a diagnosis.',
+      );
+      expect(root.querySelector('.date')?.textContent).toBe('Tuesday 3 November');
+      expect(root.querySelector('.ring-button')?.getAttribute('aria-label')).toBe('Ring and settings, battery 62%');
+      expect(root.querySelector('.legend')?.getAttribute('aria-label')).toBe('Dial legend');
+      expect(Array.from(root.querySelectorAll('.legend li')).map((li) => li.textContent?.trim()).slice(0, 2)).toEqual(['sleep', 'your usual']);
+      const names = Array.from(root.querySelectorAll('.indices .name')).map((el) => el.textContent?.trim());
+      expect(names).toEqual(['Sleep', 'Movement', 'Stress, yesterday']);
+      expect(root.querySelector('.indices')?.textContent).toContain('Worse than usual');
+      expect(root.querySelector('.summary-main')?.textContent).toContain('below your average');
+      expect(root.querySelector('.index-note')?.textContent).toContain('Scores run from 0 to 100: higher is better.');
+      expect(root.querySelector('app-giro .name')?.textContent).toBe('Recovery, out of 100');
+      expect(root.querySelector('app-giro svg')?.getAttribute('aria-label')).toContain('Recovery 64 out of 100, worse than usual.');
+    });
   });
 
   describe('plugin rows', () => {

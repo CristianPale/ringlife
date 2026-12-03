@@ -1,4 +1,5 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { language } from '../i18n/language';
 import { Injectable, inject } from '@angular/core';
 import { Observable, TimeoutError, firstValueFrom, timeout } from 'rxjs';
 import {
@@ -268,7 +269,8 @@ export class RingLifeApi {
     if (paired === null) {
       throw new ApiError('not-paired');
     }
-    const headers = new HttpHeaders({ Authorization: `Bearer ${paired.token}` });
+    // The server writes plugin cards, alerts, push texts and the PDF in this language (docs/adr/0054).
+    const headers = new HttpHeaders({ Authorization: `Bearer ${paired.token}`, 'Accept-Language': language() });
     const { value } = await this.send((base) => call(paired.deviceId, headers, base));
     return value;
   }

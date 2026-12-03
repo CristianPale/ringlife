@@ -7,11 +7,13 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.stereotype.Component;
 
+import com.ringlife.backend.i18n.Language;
+import com.ringlife.backend.i18n.Texts;
 import com.ringlife.backend.plugin.PluginManifest.Field;
 import com.ringlife.backend.weather.UvReading;
 
@@ -39,15 +41,15 @@ class VitaminDPlugin implements Plugin {
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
 
-    private final PluginManifest manifest = new PluginManifest(
+    private final Map<Language, PluginManifest> manifests = PluginManifest.byLanguage(t -> new PluginManifest(
             ID,
-            "Vitamina D",
-            "Quanti minuti al sole bastano per la vitamina D con l'indice UV di casa, e dopo quanti si rischia la scottatura.",
+            t.get("vitaminD.name"),
+            t.get("vitaminD.description"),
             "1",
-            List.of("Indice UV da Home Assistant"),
-            List.of(Field.integer("skinType", "Fototipo: da 1 (pelle chiarissima, si scotta sempre) a 6 (pelle molto scura)", 3, 1, 6)),
+            List.of(t.get("vitaminD.requires")),
+            List.of(Field.integer("skinType", t.get("vitaminD.field.skinType"), 3, 1, 6)),
             List.of(),
-            PluginManifest.DAILY);
+            PluginManifest.DAILY));
 
     @Override
     public String id() {
@@ -55,8 +57,8 @@ class VitaminDPlugin implements Plugin {
     }
 
     @Override
-    public PluginManifest manifest() {
-        return manifest;
+    public PluginManifest manifest(Language language) {
+        return manifests.get(language);
     }
 
     /** Minuti al sole per arrivare alla dose eritemale minima: UV 1 = 0,025 W/m², cioè 1,5 J/m² al minuto. */
@@ -75,6 +77,7 @@ class VitaminDPlugin implements Plugin {
 
     @Override
     public PluginResult evaluate(PluginContext context, LocalDate day) {
+        Texts t = context.texts();
         int skinType = context.intConfig("skinType");
         ZoneId zone = context.zone();
         Instant dayStart = day.atStartOfDay(zone).toInstant();
@@ -85,53 +88,43 @@ class VitaminDPlugin implements Plugin {
 
         if (today.isEmpty() && yesterday.isEmpty()) {
             return new PluginResult(
-                    List.of(new Card.Text(
-                            "Vitamina D",
-                            "Serve l'indice UV da Home Assistant. Nelle opzioni dell'app RingLife scegli un'entità meteo che lo dia "
-                                    + "(attributo uv_index) oppure un sensore UV (opzione uv_entity).")),
+                    List.of(new Card.Text(t.get("vitaminD.name"), t.get("vitaminD.noUv"))),
                     List.of());
         }
 
         // Il riferimento: il picco più alto tra ieri e oggi finora. Al mattino l'UV è basso, ieri dice di più.
         boolean fromToday = today.isPresent() && (yesterday.isEmpty() || today.get().index() >= yesterday.get().index());
         UvReading reference = fromToday ? today.get() : yesterday.get();
-        String source = fromToday ? "il picco di oggi" : "il picco di ieri";
+        String source = t.get(fromToday ? "vitaminD.source.today" : "vitaminD.source.yesterday");
         double uv = reference.index();
 
         List<Card> cards = new ArrayList<>();
         PluginResult.Headline headline;
         if (uv < MIN_USEFUL_UV) {
-            headline = PluginResult.Headline.of("UV basso oggi");
+            headline = PluginResult.Headline.of(t.get("vitaminD.headline.low"));
             cards.add(new Card.Text(
-                    "Poco sole utile",
-                    "Con UV " + format(uv) + " (" + source + ") la pelle produce poca vitamina D, anche stando a lungo al sole. "
-                            + "Sotto UV " + format(MIN_USEFUL_UV) + " succede spesso da ottobre a marzo."));
+                    t.get("vitaminD.low.title"), t.get("vitaminD.low.body", format(uv, t), source, format(MIN_USEFUL_UV, t))));
         } else {
-            headline = PluginResult.Headline.of(rough(minutesForVitaminD(uv, skinType)) + " min di sole");
+            headline = PluginResult.Headline.of(t.get("vitaminD.headline.minutes", rough(minutesForVitaminD(uv, skinType))));
             cards.add(new Card.Text(
-                    "Minuti al sole",
-                    "Con UV " + format(uv) + " (" + source + ") e fototipo " + skinType + " bastano circa "
-                            + rough(minutesForVitaminD(uv, skinType)) + " minuti al sole nelle ore centrali, con viso e braccia "
-                            + "scoperti. Dopo circa " + rough(minutesToBurn(uv, skinType)) + " minuti rischi la scottatura: "
-                            + "oltre, meglio ombra o protezione."));
+                    t.get("vitaminD.minutes.title"),
+                    t.get("vitaminD.minutes.body", format(uv, t), source, skinType, rough(minutesForVitaminD(uv, skinType)),
+                            rough(minutesToBurn(uv, skinType)))));
         }
         cards.add(new Card.ListCard(
-                "Indice UV",
+                t.get("vitaminD.uv"),
                 List.of(
-                        new Card.Row("Picco di ieri", describe(yesterday, zone)),
-                        new Card.Row("Oggi finora", describe(today, zone)),
-                        new Card.Row("Fototipo", String.valueOf(skinType)))));
+                        new Card.Row(t.get("vitaminD.uv.yesterday"), describe(yesterday, zone, t)),
+                        new Card.Row(t.get("vitaminD.uv.today"), describe(today, zone, t)),
+                        new Card.Row(t.get("vitaminD.skinType"), String.valueOf(skinType)))));
         List<Card.Row> table = new ArrayList<>();
         for (int value : TABLE_UV) {
             table.add(new Card.Row(
                     "UV " + value,
-                    "vitamina D " + rough(minutesForVitaminD(value, skinType)) + " min · scottatura dopo "
-                            + rough(minutesToBurn(value, skinType)) + " min"));
+                    t.get("vitaminD.table.row", rough(minutesForVitaminD(value, skinType)), rough(minutesToBurn(value, skinType)))));
         }
-        cards.add(new Card.ListCard("Minuti al sole per fototipo " + skinType, table));
-        cards.add(new Card.Text(
-                null,
-                "Stime da formule generali con valori iniziali, non misure: l'anello non vede il sole. Non sono consigli medici."));
+        cards.add(new Card.ListCard(t.get("vitaminD.table.title", skinType), table));
+        cards.add(new Card.Text(null, t.get("vitaminD.note")));
         return new PluginResult(cards, List.of(), List.of(), headline);
     }
 
@@ -139,17 +132,22 @@ class VitaminDPlugin implements Plugin {
         return readings.stream().max(Comparator.comparingDouble(UvReading::index));
     }
 
-    private static String describe(Optional<UvReading> reading, ZoneId zone) {
+    private static String describe(Optional<UvReading> reading, ZoneId zone, Texts t) {
         return reading
-                .map(r -> "UV " + format(r.index()) + " alle " + TIME.format(r.at().atZone(zone)))
-                .orElse("nessuna lettura");
+                .map(r -> t.get("vitaminD.reading", format(r.index(), t), TIME.format(r.at().atZone(zone))))
+                .orElse(t.get("vitaminD.noReading"));
     }
 
     /** «5» o «4,5». */
     static String format(double value) {
+        return format(value, Texts.IT);
+    }
+
+    /** «5», «4,5» in Italian, «4.5» in English. */
+    static String format(double value, Texts t) {
         double rounded = Math.round(value * 10) / 10.0;
         return rounded == Math.rint(rounded)
                 ? String.valueOf((long) rounded)
-                : String.format(Locale.ITALY, "%.1f", rounded);
+                : t.fixed(rounded, 1);
     }
 }

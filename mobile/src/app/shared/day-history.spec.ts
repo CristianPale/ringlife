@@ -1,5 +1,6 @@
 import { DayView } from '../api/api.model';
 import { chosenDay, dayName, daysUpTo, daysWith, nightName, shiftDay } from './day-history';
+import { setLanguage } from '../i18n/language';
 
 const day = (date: string, withSleep = true): DayView => ({
   day: date,
@@ -34,5 +35,18 @@ describe('day history', () => {
     expect(nightName('2026-11-17')).toBe('Notte da lunedì a martedì');
     expect(shiftDay('2026-11-01', -1)).toBe('2026-10-31');
     expect(shiftDay('2026-03-28', 2)).toBe('2026-03-30');
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('names days and nights in English', () => {
+      setLanguage('en');
+      const now = new Date('2026-11-19T10:00:00+01:00');
+      expect(dayName('2026-11-19', now)).toBe('today');
+      expect(dayName('2026-11-18', now)).toBe('yesterday');
+      expect(dayName('2026-11-16', now)).toBe('Monday 16 November');
+      expect(nightName('2026-11-17')).toBe('Night from Monday to Tuesday');
+    });
   });
 });

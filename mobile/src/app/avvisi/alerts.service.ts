@@ -6,6 +6,7 @@ import { RingLifeApi } from '../api/ringlife-api';
 import { BackgroundBridge } from '../ring/background/ring-background';
 import { RingSyncService } from '../ring/ring-sync.service';
 import { SettingsService } from '../settings/settings.service';
+import { t, tp } from '../i18n/i18n';
 import { romeDay } from '../temperatura/temperatura.model';
 import {
   AlertDelivery,
@@ -54,7 +55,7 @@ export interface ServiceAlert {
 }
 
 function daysText(days: number): string {
-  return days === 1 ? '1 giorno' : `${days} giorni`;
+  return tp('avvisi.service.days', days);
 }
 
 /** Gli avvisi di servizio del telefono (docs/adr/0045): dati non inviati da 3 giorni, server irraggiungibile da 2. */
@@ -68,8 +69,8 @@ export function serviceAlertsOf(
   if (oldestPending !== null && now - oldestPending >= QUEUE_STUCK_DAYS * DAY_MS) {
     alerts.push({
       id: 'queue-stuck',
-      title: `Dati dell'anello non inviati da ${daysText(Math.floor((now - oldestPending) / DAY_MS))}`,
-      body: 'Restano sul telefono e partono appena il server di casa risponde. Controlla Tailscale e il server.',
+      title: t('avvisi.service.queueStuck', { days: daysText(Math.floor((now - oldestPending) / DAY_MS)) }),
+      body: t('avvisi.service.queueStuckBody'),
       route: '/impostazioni/server',
     });
   }
@@ -78,9 +79,9 @@ export function serviceAlertsOf(
       id: 'server-unreachable',
       title:
         fetchedAt === null
-          ? 'Server di casa non raggiungibile'
-          : `Server di casa non raggiungibile da ${daysText(Math.floor((now - fetchedAt) / DAY_MS))}`,
-      body: "Gli indici restano quelli dell'ultimo scaricamento. Controlla Tailscale e il server di casa.",
+          ? t('avvisi.service.unreachable')
+          : t('avvisi.service.unreachableFor', { days: daysText(Math.floor((now - fetchedAt) / DAY_MS)) }),
+      body: t('avvisi.service.unreachableBody'),
       route: '/impostazioni/server',
     });
   }

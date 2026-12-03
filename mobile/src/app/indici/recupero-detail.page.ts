@@ -15,9 +15,9 @@ import { ZoneBadgeComponent } from '../oggi/zone-badge.component';
 import { MeasureRowComponent, MeasureRowData } from '../shared/measure-row.component';
 import { ChipGroupComponent, ChipOption } from '../shared/chip-group.component';
 import {
-  CONTRIBUTOR_PHRASE,
   Contributor,
   RECOVERY_WEIGHTS,
+  contributorPhrase,
   contributorWords,
   draggingContributors,
   splitReading,
@@ -25,36 +25,32 @@ import {
 } from './recupero.model';
 import { RECUPERO_DATA } from './recupero.data';
 import { daysToGoText, indexComparisonToGo, recoveryWaiting, strainWaiting } from './calibration';
+import { GLOSSARY } from './glossary';
 import { StrainCause, StrainSignalId, alcoholEveningBefore, evaluateStrain } from './strain.model';
 import { InfoLinkComponent } from '../guida/info-link.component';
+import { MessageKey, t } from '../i18n/i18n';
 
-const RANGES: readonly ChipOption[] = [
-  { code: '7', label: '7 giorni' },
-  { code: '30', label: '30 giorni' },
-  { code: '90', label: '90 giorni' },
-];
+const RANGE_DAYS = ['7', '30', '90'] as const;
 
-const STRAIN_SIGNALS: Record<
-  StrainSignalId,
-  { label: string; fullName?: string; rule: string; contributor: 'hrv' | 'hr-riposo' | 'temperatura' }
-> = {
-  rhr: { label: 'Battito a riposo', rule: 'Conta se è più alto del solito', contributor: 'hr-riposo' },
-  hrv: {
-    label: 'HRV',
-    fullName: 'Variabilità della frequenza cardiaca',
-    rule: 'Conta se è più bassa del solito',
-    contributor: 'hrv',
-  },
-  temp: { label: 'Temperatura', rule: 'Conta se è più alta del solito', contributor: 'temperatura' },
+function rangeOptions(): ChipOption[] {
+  return RANGE_DAYS.map((code) => ({ code, label: t('indici.range', { count: code }) }));
+}
+
+const STRAIN_SIGNALS: Record<StrainSignalId, { rule: MessageKey; contributor: 'hrv' | 'hr-riposo' | 'temperatura' }> = {
+  rhr: { rule: 'indici.strain.rule.higher', contributor: 'hr-riposo' },
+  hrv: { rule: 'indici.strain.rule.lowerFem', contributor: 'hrv' },
+  temp: { rule: 'indici.strain.rule.higherFem', contributor: 'temperatura' },
 };
 
-const FORMULA_ROWS: readonly { label: string; weight: number }[] = [
-  { label: 'Variabilità della frequenza cardiaca (HRV) rispetto alla tua media', weight: RECOVERY_WEIGHTS.hrv },
-  { label: 'Battito a riposo di notte rispetto alla tua media', weight: RECOVERY_WEIGHTS['hr-riposo'] },
-  { label: 'Temperatura: scostamento notturno', weight: RECOVERY_WEIGHTS.temperatura },
-  { label: 'Indice Sonno', weight: RECOVERY_WEIGHTS.sonno },
-  { label: 'Stress del giorno prima', weight: RECOVERY_WEIGHTS.stress },
-];
+function formulaRows(): { label: string; weight: number }[] {
+  return [
+    { label: t('indici.recupero.formula.hrv'), weight: RECOVERY_WEIGHTS.hrv },
+    { label: t('indici.recupero.formula.rhr'), weight: RECOVERY_WEIGHTS['hr-riposo'] },
+    { label: t('indici.recupero.formula.temp'), weight: RECOVERY_WEIGHTS.temperatura },
+    { label: t('indici.recupero.formula.sleep'), weight: RECOVERY_WEIGHTS.sonno },
+    { label: t('indici.recupero.formula.stress'), weight: RECOVERY_WEIGHTS.stress },
+  ];
+}
 
 /**
  * Dettaglio dell'indice Recupero (ADR 0020): frase del giorno, numero con la livella, che cosa pesa sul numero con il
@@ -83,7 +79,7 @@ const FORMULA_ROWS: readonly { label: string; weight: number }[] = [
     <ion-header [translucent]="false">
       <ion-toolbar>
         <ion-buttons slot="start">
-          <ion-back-button defaultHref="/tabs/oggi" text="" aria-label="Indietro a Oggi"></ion-back-button>
+          <ion-back-button defaultHref="/tabs/oggi" text="" [attr.aria-label]="t('indici.backToToday')"></ion-back-button>
         </ion-buttons>
       </ion-toolbar>
     </ion-header>
@@ -100,30 +96,35 @@ const FORMULA_ROWS: readonly { label: string; weight: number }[] = [
           }
         </h1>
 
-        <section class="hero" aria-label="Recupero di oggi">
+        <section class="hero" [attr.aria-label]="t('indici.recupero.heroLabel')">
           <div class="hero-head">
             <span class="number">{{ data().value }}</span>
             <span class="hero-side">
               <app-zone-badge [zone]="data().zone"></app-zone-badge>
-              <span class="of">Recupero, su 100</span>
+              <span class="of">{{ t('indici.recupero.of') }}</span>
             </span>
           </div>
-          <app-livella [deviation]="data().indexDeviation" [width]="342" [labels]="indexLabels()" [description]="data().value + ' su 100'"></app-livella>
+          <app-livella
+            [deviation]="data().indexDeviation"
+            [width]="342"
+            [labels]="indexLabels()"
+            [description]="t('indici.outOf100', { value: data().value })"
+          ></app-livella>
           @if (data().source === 'esempio') {
-            <p class="sample-note">Dati d'esempio. Collega il telefono a un server in Impostazioni per vedere i tuoi.</p>
+            <p class="sample-note">{{ t('indici.sampleNote') }}</p>
           }
           <p class="verdict-detail"><strong class="verdict">{{ verdict().title }}.</strong> {{ verdict().detail }}</p>
         </section>
 
         <section aria-labelledby="pesa">
-          <h2 id="pesa" class="section-title">Cosa pesa sul numero <app-info topic="recupero"></app-info></h2>
+          <h2 id="pesa" class="section-title">{{ t('indici.recupero.weighsTitle') }} <app-info topic="recupero"></app-info></h2>
           <div class="measures">
             @for (row of rows(); track row.id) {
               <app-measure-row [row]="row" layout="stacked"></app-measure-row>
             }
           </div>
           <details class="glossary">
-            <summary>Cosa misura ogni segnale</summary>
+            <summary>{{ t('indici.recupero.glossarySummary') }}</summary>
             <ul>
               @for (c of data().contributors; track c.id) {
                 <li>
@@ -136,11 +137,11 @@ const FORMULA_ROWS: readonly { label: string; weight: number }[] = [
               }
             </ul>
           </details>
-          <p class="note">Tra le due tacche stai come sempre. Il peso è quanto il segnale conta nel numero.</p>
+          <p class="note">{{ t('indici.recupero.weighsNote') }}</p>
         </section>
 
         <section aria-labelledby="fatica">
-          <h2 id="fatica" class="section-title">Segnali di affaticamento <app-info topic="affaticamento"></app-info></h2>
+          <h2 id="fatica" class="section-title">{{ t('indici.recupero.strainTitle') }} <app-info topic="affaticamento"></app-info></h2>
           <div class="strain" [attr.data-level]="strain().level ?? 'calibrazione'">
             <p class="strain-title">{{ strainText().title }}</p>
             <p class="strain-detail">{{ strainText().detail }}</p>
@@ -168,7 +169,7 @@ const FORMULA_ROWS: readonly { label: string; weight: number }[] = [
                           <path d="M5 12l4 4 10-10"></path>
                         }
                       </svg>
-                      {{ row.active ? 'Oltre la soglia' : 'In linea' }}
+                      {{ row.active ? t('indici.strain.over') : t('indici.strain.inLine') }}
                     </span>
                   </div>
                   <span class="strain-value">{{ row.valueText }}</span>
@@ -177,51 +178,47 @@ const FORMULA_ROWS: readonly { label: string; weight: number }[] = [
               }
             </ul>
           }
-          <p class="note">
-            Indica fatica quando almeno due dei tre segnali si scostano insieme dalla tua media. Non è una diagnosi.
-          </p>
+          <p class="note">{{ t('indici.recupero.strainNote') }}</p>
         </section>
 
         <section aria-labelledby="andamento">
-          <h2 id="andamento" class="section-title">Andamento</h2>
+          <h2 id="andamento" class="section-title">{{ t('indici.trend') }}</h2>
           <app-chip-group
             class="ranges"
             variant="segment"
-            label="Periodo"
-            [options]="ranges"
+            [label]="t('indici.period')"
+            [options]="ranges()"
             [selected]="[range()]"
             (changed)="setRange($event)"
           ></app-chip-group>
-          <app-band-chart [values]="series()" [band]="band()" label="Recupero"></app-band-chart>
-          <p class="note">La fascia grigia è il tuo solito: i valori più frequenti degli ultimi 28 giorni.</p>
+          <app-band-chart [values]="series()" [band]="band()" [label]="t('indici.recupero.name')"></app-band-chart>
+          <p class="note">{{ t('indici.recupero.bandNote') }}</p>
         </section>
 
         <details class="formula">
-          <summary>Come si calcola</summary>
-          <p>
-            Ogni segnale è confrontato con la tua media degli ultimi 28 giorni. Il punteggio è la somma pesata
-            dei cinque segnali. Servono almeno 7 giorni di dati: prima l'app mostra «calibrazione in corso».
-          </p>
+          <summary>{{ t('indici.howCalculated') }}</summary>
+          <p>{{ t('indici.recupero.formulaText') }}</p>
           <ul>
-            @for (row of formulaRows; track row.label) {
+            @for (row of formulaRows(); track row.label) {
               <li>
                 <span>{{ row.label }}</span>
                 <span>{{ percent(row.weight) }}%</span>
               </li>
             }
           </ul>
-          <p class="version">Formula v1, pesi iniziali da tarare.</p>
+          <p class="version">{{ t('indici.recupero.formulaVersion') }}</p>
         </details>
 
-        <p class="disclaimer">RingLife non è un dispositivo medico. Stime e suggerimenti non sono diagnosi.</p>
+        <p class="disclaimer">{{ t('indici.disclaimer') }}</p>
       </main>
       } @else {
-        <app-no-data title="Recupero" [lead]="waiting().lead" [hint]="waiting().hint"></app-no-data>
+        <app-no-data [title]="t('indici.recupero.name')" [lead]="waiting().lead" [hint]="waiting().hint"></app-no-data>
       }
     </ion-content>
   `,
 })
 export class RecuperoDetailPage {
+  protected readonly t = t;
   private readonly latest = inject(RECUPERO_DATA);
   private readonly days = inject(DaysService);
   /** Il giorno da mostrare, dall'indirizzo (`?giorno=2026-11-17`, per esempio da un punto di Andamento). */
@@ -242,8 +239,8 @@ export class RecuperoDetailPage {
   /** Senza Recupero: quasi sempre la calibrazione, con quante notti mancano. */
   protected readonly waiting = computed(() => recoveryWaiting(this.days.days()));
   private readonly journal = inject(JournalService);
-  protected readonly ranges = RANGES;
-  protected readonly formulaRows = FORMULA_ROWS;
+  protected readonly ranges = computed(() => rangeOptions());
+  protected readonly formulaRows = computed(() => formulaRows());
 
   protected readonly range = signal('30');
   protected readonly verdict = computed(() => verdictFor(this.data().value));
@@ -261,23 +258,31 @@ export class RecuperoDetailPage {
     const deviation = this.data().indexDeviation;
     const heaviest = this.dragging()[0];
     const day = this.selectedDay();
-    const when = day === null ? 'di oggi' : `di ${dayName(day, new Date())}`;
-    const parts: { text: string; tone?: 'peggio' | 'meglio' }[] = [{ text: `Il recupero ${when} è ` }];
+    const start = day === null ? t('indici.recupero.lead.today') : t('indici.recupero.lead.day', { day: dayName(day, new Date()) });
+    const parts: { text: string; tone?: 'peggio' | 'meglio' }[] = [{ text: start }];
     if (deviation === null) {
       // Il numero c'è: manca solo il confronto con i tuoi Recuperi dei giorni prima (servono 7 valori).
       const toGo = indexComparisonToGo(this.data().history);
-      parts.push({ text: `${this.data().value} su 100` });
+      parts.push({ text: t('indici.outOf100', { value: this.data().value }) });
       parts.push({
-        text: toGo > 0 ? `; il confronto con il tuo solito Recupero arriva ${daysToGoText(toGo)}` : '; il confronto con il tuo solito non è disponibile per questo giorno',
+        text:
+          toGo > 0
+            ? t('indici.recupero.lead.comparisonIn', { when: daysToGoText(toGo) })
+            : t('indici.recupero.lead.noComparison'),
       });
     } else {
       const standing = standingOf(deviation);
-      const words = standing === 'peggio' ? 'sotto il tuo solito' : standing === 'meglio' ? 'sopra il tuo solito' : 'come il tuo solito';
+      const words =
+        standing === 'peggio'
+          ? t('indici.recupero.lead.below')
+          : standing === 'meglio'
+            ? t('indici.recupero.lead.above')
+            : t('indici.recupero.lead.usual');
       parts.push(standing === 'solito' ? { text: words } : { text: words, tone: standing });
     }
     parts.push({ text: '.' });
     if (heaviest) {
-      parts.push({ text: ` Pesa soprattutto ${CONTRIBUTOR_PHRASE[heaviest.id]}.` });
+      parts.push({ text: t('indici.recupero.lead.weighs', { phrase: contributorPhrase(heaviest.id) }) });
     }
     return parts;
   });
@@ -294,20 +299,17 @@ export class RecuperoDetailPage {
     switch (strain.level) {
       case null:
         return {
-          title: 'Non ancora valutabili',
+          title: t('indici.strain.notYet'),
           detail: strainWaiting(this.shownDays(), this.data().deviations),
         };
       case 'alto':
-        return { title: 'Riposo consigliato oggi', detail: 'Tutti e tre i segnali indicano fatica insieme.' };
+        return { title: t('indici.strain.rest'), detail: t('indici.strain.allThree') };
       case 'attenzione':
-        return { title: 'Riposo consigliato oggi', detail: `${strain.count} segnali su 3 indicano fatica.` };
+        return { title: t('indici.strain.rest'), detail: t('indici.strain.some', { count: strain.count }) };
       default:
         return {
-          title: 'Nessun segnale di affaticamento',
-          detail:
-            strain.count === 0
-              ? 'Tutti e tre i segnali sono in linea con la tua media.'
-              : `${strain.count} segnale su 3 è oltre la soglia: ne servono almeno 2.`,
+          title: t('indici.strain.none'),
+          detail: strain.count === 0 ? t('indici.strain.allInLine') : t('indici.strain.one', { count: strain.count }),
         };
     }
   });
@@ -318,9 +320,9 @@ export class RecuperoDetailPage {
       const contributor = this.data().contributors.find((c) => c.id === meta.contributor);
       return {
         id: signal.id,
-        label: meta.label,
-        fullName: meta.fullName,
-        rule: meta.rule,
+        label: t(`indici.contributor.${meta.contributor}`),
+        fullName: signal.id === 'hrv' ? GLOSSARY.hrv.fullName : undefined,
+        rule: t(meta.rule),
         valueText: contributor?.valueText ?? '',
         baselineText: contributor?.baselineText,
         active: signal.active,
@@ -343,9 +345,7 @@ export class RecuperoDetailPage {
   }
 
   protected causeText(cause: StrainCause): string {
-    return cause === 'alcohol'
-      ? 'Ieri sera hai registrato alcol: può spiegare in parte questi valori.'
-      : 'Ieri sera hai registrato un pasto tardo: può spiegare in parte questi valori.';
+    return cause === 'alcohol' ? t('indici.strain.cause.alcohol') : t('indici.strain.cause.lateMeal');
   }
 
   protected percent(weight: number): number {

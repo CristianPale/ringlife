@@ -1,4 +1,5 @@
 import { HeadacheEpisode } from '../diary/headache.model';
+import { dateFormat } from '../i18n/i18n';
 
 const ZONE = 'Europe/Rome';
 
@@ -72,7 +73,7 @@ export function buildMonth(episodes: readonly HeadacheEpisode[], year: number, m
 
   const finished = inMonth.filter((e) => e.endedAt !== null);
   const total = finished.reduce((sum, e) => sum + (new Date(e.endedAt as string).getTime() - new Date(e.startedAt).getTime()), 0);
-  const title = new Intl.DateTimeFormat('it-IT', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, 15)));
+  const title = dateFormat({ month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, 15)));
 
   return {
     title: title.charAt(0).toUpperCase() + title.slice(1),

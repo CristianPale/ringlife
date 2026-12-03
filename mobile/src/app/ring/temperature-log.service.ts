@@ -48,7 +48,10 @@ export class TemperatureLogService {
     );
   }
 
-  /** Una misura a comando (docs/adr/0033): resta sul telefono, il server non la riceve. */
+  /**
+   * Una misura «Misura ora» (docs/adr/0033): resta sul telefono, il server non la riceve. Le misure automatiche
+   * (docs/adr/0053) entrano con `add`, come lo storico.
+   */
   async addMeasure(ts: number, celsius: number): Promise<void> {
     await this.keep([{ ts, celsius, manual: true }], ts);
   }

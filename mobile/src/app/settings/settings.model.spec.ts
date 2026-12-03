@@ -16,6 +16,12 @@ describe('settings model', () => {
     expect(result.penombra).toBe(true);
   });
 
+  it('keeps a known language choice and falls back to the phone language otherwise', () => {
+    expect(normalizeSettings({ language: 'en' }).language).toBe('en');
+    expect(normalizeSettings({ language: 'it' }).language).toBe('it');
+    expect(normalizeSettings({ language: 'fr' }).language).toBe('system');
+  });
+
   it('limits goals to a sensible range', () => {
     expect(normalizeSettings({ sleepGoalMin: 60 }).sleepGoalMin).toBe(300);
     expect(normalizeSettings({ sleepGoalMin: 9999 }).sleepGoalMin).toBe(600);

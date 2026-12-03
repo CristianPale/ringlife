@@ -12,6 +12,7 @@ import java.util.function.Predicate;
 import com.ringlife.backend.alert.CustomCatalog.Metric;
 import com.ringlife.backend.alert.CustomCatalog.Rule;
 import com.ringlife.backend.compute.History.DayResults;
+import com.ringlife.backend.i18n.Texts;
 
 /**
  * The condition of a rule of yours (ADR 0046), as a pure function of the day results already computed, like the
@@ -24,13 +25,18 @@ final class CustomRules {
 
     private CustomRules() {}
 
-    static final String SIGNATURE = "Avviso creato da te.";
+    static final String SIGNATURE = Texts.IT.get("custom.signature");
 
     /** Version of the evaluation of your rules, stored with each event like the version of a built-in rule. */
     static final String VERSION = "1";
 
     /** Evaluates a rule on a day; empty for a measure no longer in the catalogue. `today` is the current local day. */
     static Optional<AlertRules.Draft> evaluate(Rule rule, LocalDate day, AlertRules.Days days, LocalDate today) {
+        return evaluate(rule, day, days, today, Texts.IT);
+    }
+
+    /** As above, with the texts in the language of `t`. */
+    static Optional<AlertRules.Draft> evaluate(Rule rule, LocalDate day, AlertRules.Days days, LocalDate today, Texts t) {
         Optional<Metric> found = CustomCatalog.metric(rule.metric());
         if (found.isEmpty() || !found.get().allows(rule.comparison())) {
             return Optional.empty();
@@ -48,7 +54,7 @@ final class CustomRules {
         if (streak < rule.days()) {
             return Optional.empty();
         }
-        return Optional.of(draft(rule, metric, results, streak));
+        return Optional.of(draft(rule, metric, results, streak, t));
     }
 
     /** Whether a day meets the rule. With your average: at least N deviations, never without a deviation. */
@@ -79,20 +85,15 @@ final class CustomRules {
      * Title with the problem («Passi sotto 3.000 da 3 giorni», «Battito a riposo sopra il tuo solito da 2 notti»), body
      * with the value of the day and the run, ending with «Avviso creato da te.».
      */
-    private static AlertRules.Draft draft(Rule rule, Metric metric, DayResults results, int streak) {
+    private static AlertRules.Draft draft(Rule rule, Metric metric, DayResults results, int streak, Texts t) {
         boolean up = CustomCatalog.upwards(rule.comparison());
         boolean average = CustomCatalog.withAverage(rule.comparison());
         Double value = metric.valueOf(results);
-        String unitOfRun = metric.night() ? " notti" : " giorni";
 
-        StringBuilder title = new StringBuilder(metric.name()).append(up ? " sopra " : " sotto ");
-        if (average) {
-            title.append("il tuo solito");
-        } else {
-            title.append(metric.amountText().apply(rule.amount())).append(metric.unitSuffix());
-        }
+        String title = t.get(up ? "custom.name.above" : "custom.name.below", metric.name(t),
+                average ? t.get("custom.title.usual") : metric.amountWithSuffix(rule.amount(), t));
         if (streak >= 2) {
-            title.append(" da ").append(streak).append(unitOfRun);
+            title = t.get(metric.night() ? "custom.title.nights" : "custom.title.days", title, streak);
         }
 
         StringBuilder body = new StringBuilder();
@@ -101,16 +102,16 @@ final class CustomRules {
         if (average) {
             difference = difference(metric, results, value, median);
             body.append(difference == null
-                    ? (up ? "Sopra la tua media" : "Sotto la tua media")
-                    : metric.differenceText().apply(difference) + " rispetto alla tua media");
+                    ? t.get(up ? "alert.aboveAverage" : "alert.belowAverage")
+                    : t.get("custom.body.versusAverage", metric.differenceText(difference, t)));
         } else {
-            body.append(metric.valueText().apply(value)).append(up ? ", sopra " : ", sotto ")
-                    .append(metric.amountText().apply(rule.amount()));
+            body.append(t.get(up ? "custom.body.above" : "custom.body.below", metric.valueText(value, t),
+                    metric.amountText(rule.amount(), t)));
         }
         if (streak >= 2) {
-            body.append(metric.night() ? ", " + nightsInARow(streak) : " " + daysInARow(streak));
+            body.append(metric.night() ? ", " + nightsInARow(streak, t) : " " + daysInARow(streak, t));
         }
-        body.append(". ").append(SIGNATURE);
+        body.append(". ").append(t.get("custom.signature"));
 
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("metric", rule.metric());
@@ -127,7 +128,7 @@ final class CustomRules {
                 values.put("difference", round(difference, 2));
             }
         }
-        return new AlertRules.Draft(title.toString(), body.toString(), values, null);
+        return new AlertRules.Draft(title, body.toString(), values, null);
     }
 
     /** Value minus your median; for the temperature the stored night deviation in °C when there is one. */

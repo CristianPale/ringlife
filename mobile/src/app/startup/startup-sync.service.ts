@@ -7,6 +7,7 @@ import { PushService } from '../avvisi/push.service';
 import { RingSyncService } from '../ring/ring-sync.service';
 import { SyncAlertService } from '../ring/sync-alert.service';
 import { BackgroundBridge } from '../ring/background/ring-background';
+import { t } from '../i18n/i18n';
 
 /**
  * Oltre questo tempo l'app parte comunque (la lettura continua in sottofondo e, a fine lavoro, un eventuale errore si
@@ -48,12 +49,12 @@ export class StartupSyncService {
   readonly label = computed(() => {
     const step = this.ring.step?.() ?? null;
     if (step === 'ring') {
-      return "Leggo l'anello…";
+      return t('startup.readingRing');
     }
     if (step === 'upload') {
-      return 'Invio i dati al server di casa…';
+      return t('startup.uploading');
     }
-    return this.ring.hasRing() ? "Sincronizzo l'anello e il server di casa…" : 'Sincronizzo con il server di casa…';
+    return this.ring.hasRing() ? t('startup.syncRingAndServer') : t('startup.syncServer');
   });
 
   /** `true` mentre la schermata di avvio è sopra l'app. */

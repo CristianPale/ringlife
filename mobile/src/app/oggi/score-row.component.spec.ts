@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { MovementRowComponent } from './movement-row.component';
 import { ScoreRowData } from './oggi.model';
 import { CALIBRATION_DAYS, ScoreRowComponent, calibrationText } from './score-row.component';
+import { setLanguage } from '../i18n/language';
 
 const ROW: ScoreRowData = { domain: 'sonno', label: 'Sonno', value: 62, deviation: -2.65, calibrationDays: 28 };
 
@@ -59,5 +60,25 @@ describe('MovementRowComponent', () => {
     expect(Number(renderMovement(20000, 8000).querySelector('.fill')?.getAttribute('width'))).toBe(120);
     expect(Number(renderMovement(0, 8000).querySelector('.fill')?.getAttribute('width'))).toBe(0);
     expect(Number(renderMovement(500, 0).querySelector('.fill')?.getAttribute('width'))).toBe(0);
+  });
+});
+
+describe('rows in English', () => {
+  afterEach(() => setLanguage('it'));
+
+  it('writes the calibration, the scale and the steps in English', () => {
+    setLanguage('en');
+    expect(calibrationText(1)).toBe('Calibrating, 1 day of 7');
+    expect(calibrationText(3)).toBe('Calibrating, 3 days of 7');
+    expect(calibrationText(CALIBRATION_DAYS)).toBe('No comparison with your average');
+    expect(renderScore(ROW).querySelector('.unit')?.textContent).toBe('out of 100');
+    const fixture = TestBed.createComponent(MovementRowComponent);
+    fixture.componentRef.setInput('row', { steps: 1240, goal: 8000 });
+    fixture.detectChanges();
+    const movement = fixture.nativeElement as HTMLElement;
+    expect(movement.querySelector('.hint')?.textContent).toBe('In progress, of 8,000');
+    expect(movement.querySelector('.number')?.textContent).toBe('1,240');
+    expect(movement.querySelector('.unit')?.textContent).toBe('steps');
+    expect(movement.querySelector('[role="progressbar"]')?.getAttribute('aria-label')).toBe('Steps towards your goal');
   });
 });

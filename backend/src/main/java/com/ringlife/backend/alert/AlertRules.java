@@ -1,10 +1,7 @@
 package com.ringlife.backend.alert;
 
 import static com.ringlife.backend.alert.AlertText.daysInARow;
-import static com.ringlife.backend.alert.AlertText.decimal;
 import static com.ringlife.backend.alert.AlertText.nightsInARow;
-import static com.ringlife.backend.alert.AlertText.signed;
-import static com.ringlife.backend.alert.AlertText.thousands;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -18,6 +15,7 @@ import com.ringlife.backend.alert.AlertCatalog.Definition;
 import com.ringlife.backend.alert.AlertCatalog.RuleConfig;
 import com.ringlife.backend.compute.Features;
 import com.ringlife.backend.compute.History.DayResults;
+import com.ringlife.backend.i18n.Texts;
 import com.ringlife.backend.score.NightBreathing;
 import com.ringlife.backend.score.StrainSignals;
 
@@ -25,7 +23,8 @@ import com.ringlife.backend.score.StrainSignals;
  * The conditions of the built-in rules (ADR 0045), as pure functions of the day results already computed. A rule on
  * your average is silent while the deviation of the day is missing (calibration). «N nights in a row» means N
  * consecutive days ending on the evaluated day, each with the weaker condition (at least one deviation); the strong
- * condition (at least S deviations) fires on a single day. Texts are short, neutral, never a diagnosis.
+ * condition (at least S deviations) fires on a single day. Texts are short, neutral, never a diagnosis, and written in
+ * the language given (the device's, ADR 0054).
  */
 final class AlertRules {
 
@@ -45,15 +44,21 @@ final class AlertRules {
      * evaluated here.
      */
     static Optional<Draft> evaluate(Definition rule, RuleConfig config, LocalDate day, Days days, LocalDate today, ZoneId zone) {
+        return evaluate(rule, config, day, days, today, zone, Texts.IT);
+    }
+
+    /** As above, with the texts in the language of `t`. */
+    static Optional<Draft> evaluate(
+            Definition rule, RuleConfig config, LocalDate day, Days days, LocalDate today, ZoneId zone, Texts t) {
         return switch (rule.id()) {
-            case AlertCatalog.FATIGUE -> fatigue(day, days);
-            case AlertCatalog.TEMPERATURE -> temperature(config, day, days);
-            case AlertCatalog.RESTING_HR -> restingHr(config, day, days);
-            case AlertCatalog.HRV -> hrv(config, day, days);
-            case AlertCatalog.BREATHING -> breathing(day, days);
-            case AlertCatalog.RECOVERY_LOW -> recoveryLow(config, day, days);
-            case AlertCatalog.SLEEP_DEBT -> sleepDebt(config, day, days, zone);
-            case AlertCatalog.STEPS_LOW -> stepsLow(config, day, days, today);
+            case AlertCatalog.FATIGUE -> fatigue(day, days, t);
+            case AlertCatalog.TEMPERATURE -> temperature(config, day, days, t);
+            case AlertCatalog.RESTING_HR -> restingHr(config, day, days, t);
+            case AlertCatalog.HRV -> hrv(config, day, days, t);
+            case AlertCatalog.BREATHING -> breathing(day, days, t);
+            case AlertCatalog.RECOVERY_LOW -> recoveryLow(config, day, days, t);
+            case AlertCatalog.SLEEP_DEBT -> sleepDebt(config, day, days, zone, t);
+            case AlertCatalog.STEPS_LOW -> stepsLow(config, day, days, today, t);
             default -> Optional.empty();
         };
     }
@@ -61,7 +66,7 @@ final class AlertRules {
     // --- rules on your average ---
 
     /** Level «alto» of the fatigue signals: the stored `strain_level` is the ordinal of {@link StrainSignals.Level}. */
-    static Optional<Draft> fatigue(LocalDate day, Days days) {
+    static Optional<Draft> fatigue(LocalDate day, Days days, Texts t) {
         DayResults results = days.get(day);
         Double level = results == null ? null : results.metrics().get("strain_level");
         if (level == null || level.intValue() != StrainSignals.Level.HIGH.ordinal()) {
@@ -72,47 +77,42 @@ final class AlertRules {
         putDeviation(values, "restingHrDeviation", results, Features.RESTING_HR);
         putDeviation(values, "hrvDeviation", results, Features.HRV_NIGHT);
         putDeviation(values, "temperatureDeviation", results, Features.TEMP_NIGHT);
-        return Optional.of(new Draft(
-                "Segnali di affaticamento: riposo consigliato",
-                "Battito a riposo sopra, variabilità del battito (HRV) sotto e temperatura della notte sopra la tua media, "
-                        + "tutti e tre insieme. Una giornata leggera e una notte di riposo possono aiutare.",
-                values,
-                null));
+        return Optional.of(new Draft(t.get("alert.fatigue.title"), t.get("alert.fatigue.body"), values, null));
     }
 
-    static Optional<Draft> temperature(RuleConfig config, LocalDate day, Days days) {
+    static Optional<Draft> temperature(RuleConfig config, LocalDate day, Days days, Texts t) {
         return deviationStreak(config, day, days, Features.TEMP_NIGHT, true).map(found -> {
             DayResults results = days.get(day);
             Double delta = results.metrics().get("temp_deviation");
             if (delta == null) {
                 delta = difference(results, Features.TEMP_NIGHT);
             }
-            String amount = delta == null ? "Sopra la tua media" : signed(delta, 1) + " °C rispetto alla tua media";
+            String amount = delta == null ? t.get("alert.aboveAverage") : t.get("alert.temperature.amount", t.signed(delta, 1));
             return found.draft(
-                    "Temperatura della notte sopra il tuo solito",
-                    amount + nightsSuffix(found.streak()) + ". Riposo e liquidi possono aiutare.",
+                    t.get("alert.temperature.title"),
+                    amount + nightsSuffix(found.streak(), t) + ". " + t.get("alert.temperature.advice"),
                     "delta", delta == null ? null : round(delta, 2));
         });
     }
 
-    static Optional<Draft> restingHr(RuleConfig config, LocalDate day, Days days) {
+    static Optional<Draft> restingHr(RuleConfig config, LocalDate day, Days days, Texts t) {
         return deviationStreak(config, day, days, Features.RESTING_HR, true).map(found -> {
             Double delta = difference(days.get(day), Features.RESTING_HR);
-            String amount = delta == null ? "Sopra la tua media" : signed(delta, 0) + " battiti al minuto rispetto alla tua media";
+            String amount = delta == null ? t.get("alert.aboveAverage") : t.get("alert.restingHr.amount", t.signed(delta, 0));
             return found.draft(
-                    "Battito a riposo sopra il tuo solito",
-                    amount + nightsSuffix(found.streak()) + ". Una giornata più leggera e un buon sonno possono aiutare.",
+                    t.get("alert.restingHr.title"),
+                    amount + nightsSuffix(found.streak(), t) + ". " + t.get("alert.restingHr.advice"),
                     "delta", delta == null ? null : round(delta, 1));
         });
     }
 
-    static Optional<Draft> hrv(RuleConfig config, LocalDate day, Days days) {
+    static Optional<Draft> hrv(RuleConfig config, LocalDate day, Days days, Texts t) {
         return deviationStreak(config, day, days, Features.HRV_NIGHT, false).map(found -> {
             Double delta = difference(days.get(day), Features.HRV_NIGHT);
-            String amount = delta == null ? "Sotto la tua media" : signed(delta, 0) + " millisecondi rispetto alla tua media";
+            String amount = delta == null ? t.get("alert.belowAverage") : t.get("alert.hrv.amount", t.signed(delta, 0));
             return found.draft(
-                    "Variabilità del battito (HRV) sotto il tuo solito",
-                    amount + nightsSuffix(found.streak()) + ". Una sera tranquilla e un buon sonno possono aiutare.",
+                    t.get("alert.hrv.title"),
+                    amount + nightsSuffix(found.streak(), t) + ". " + t.get("alert.hrv.advice"),
                     "delta", delta == null ? null : round(delta, 1));
         });
     }
@@ -121,7 +121,7 @@ final class AlertRules {
      * «Da guardare» of the night breathing ({@link NightBreathing}): the stored `spo2_night` detail has status
      * `watch`, i.e. at least 3 nights in a row at −2 deviations or less. The text keeps the wording of the SpO2 card.
      */
-    static Optional<Draft> breathing(LocalDate day, Days days) {
+    static Optional<Draft> breathing(LocalDate day, Days days, Texts t) {
         DayResults results = days.get(day);
         Map<String, Object> detail = results == null ? null : results.details().get("spo2_night");
         String watch = NightBreathing.Status.WATCH.name().toLowerCase(java.util.Locale.ROOT);
@@ -131,18 +131,17 @@ final class AlertRules {
         int streak = detail.get("streak") instanceof Number n ? n.intValue() : NightBreathing.WATCH_NIGHTS;
         Double median = results.metrics().get("spo2_night");
         Double yours = results.medians().get(Features.SPO2_MEDIAN);
-        StringBuilder body = new StringBuilder("Ossigeno della notte (SpO2)");
-        if (median != null) {
-            body.append(' ').append(decimal(median, 1)).append('%');
-            if (yours != null) {
-                body.append(" contro il tuo ").append(decimal(yours, 1)).append('%');
-            }
-            body.append(", ");
+        String measured;
+        if (median != null && yours != null) {
+            measured = t.get("alert.breathing.versus", t.decimal(median, 1), t.decimal(yours, 1));
+        } else if (median != null) {
+            measured = t.get("alert.breathing.value", t.decimal(median, 1));
         } else {
-            body.append(" sotto il tuo solito, ");
+            measured = t.get("alert.breathing.below");
         }
-        body.append(nightsInARow(Math.max(2, streak)))
-                .append(". Non è una diagnosi: se il calo continua, parlane con un medico.");
+        StringBuilder body = new StringBuilder(measured).append(", ")
+                .append(nightsInARow(Math.max(2, streak), t))
+                .append(". ").append(t.get("alert.breathing.advice"));
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("streak", streak);
         if (median != null) {
@@ -151,12 +150,12 @@ final class AlertRules {
         if (detail.get("deviation") instanceof Number deviation) {
             values.put("deviation", deviation.doubleValue());
         }
-        return Optional.of(new Draft("Ossigeno della notte sotto il tuo solito", body.toString(), values, null));
+        return Optional.of(new Draft(t.get("alert.breathing.title"), body.toString(), values, null));
     }
 
     // --- rules with a threshold ---
 
-    static Optional<Draft> recoveryLow(RuleConfig config, LocalDate day, Days days) {
+    static Optional<Draft> recoveryLow(RuleConfig config, LocalDate day, Days days, Texts t) {
         double threshold = config.threshold();
         Predicate<DayResults> low = r -> r.scores().get("recovery") != null && r.scores().get("recovery") < threshold;
         int streak = streak(day, days, low);
@@ -164,14 +163,14 @@ final class AlertRules {
             return Optional.empty();
         }
         int value = days.get(day).scores().get("recovery");
-        String title = streak >= 2 ? "Recupero basso da " + streak + " giorni" : "Recupero basso";
-        String body = value + " su 100, sotto " + decimal(threshold, 0) + (streak >= 2 ? " " + daysInARow(streak) : "")
-                + ". Una giornata più leggera e un buon sonno possono aiutare.";
+        String title = streak >= 2 ? t.get("alert.recoveryLow.titleDays", streak) : t.get("alert.recoveryLow.title");
+        String body = t.get("alert.recoveryLow.value", value, t.decimal(threshold, 0)) + (streak >= 2 ? " " + daysInARow(streak, t) : "")
+                + ". " + t.get("alert.recoveryLow.advice");
         return Optional.of(new Draft(title, body, values("value", value, "threshold", threshold, "streak", streak, "days", config.days()), null));
     }
 
     /** `sleep_debt` over the threshold; delivered not before 21:00 local time of that day. */
-    static Optional<Draft> sleepDebt(RuleConfig config, LocalDate day, Days days, ZoneId zone) {
+    static Optional<Draft> sleepDebt(RuleConfig config, LocalDate day, Days days, ZoneId zone, Texts t) {
         DayResults results = days.get(day);
         Double debt = results == null ? null : results.metrics().get("sleep_debt");
         if (debt == null || debt <= config.threshold()) {
@@ -179,14 +178,14 @@ final class AlertRules {
         }
         long deliverAfter = day.atTime(LocalTime.of(AlertCatalog.SLEEP_DEBT_HOUR, 0)).atZone(zone).toInstant().toEpochMilli();
         return Optional.of(new Draft(
-                "Debito di sonno oltre " + decimal(config.threshold(), 1) + " ore",
-                decimal(debt, 1) + " ore negli ultimi 7 giorni. Stasera andare a letto un po' prima può aiutare.",
+                t.get("alert.sleepDebt.title", t.decimal(config.threshold(), 1)),
+                t.get("alert.sleepDebt.body", t.decimal(debt, 1)),
                 values("hours", round(debt, 2), "threshold", config.threshold()),
                 deliverAfter));
     }
 
     /** Steps under the threshold for N finished days in a row: today, still in progress, never counts. */
-    static Optional<Draft> stepsLow(RuleConfig config, LocalDate day, Days days, LocalDate today) {
+    static Optional<Draft> stepsLow(RuleConfig config, LocalDate day, Days days, LocalDate today, Texts t) {
         if (!day.isBefore(today)) {
             return Optional.empty();
         }
@@ -197,9 +196,9 @@ final class AlertRules {
             return Optional.empty();
         }
         double steps = days.get(day).features().get(Features.STEPS);
-        String title = streak >= 2 ? "Pochi passi da " + streak + " giorni" : "Pochi passi";
-        String body = thousands(steps) + " passi, sotto " + thousands(threshold) + (streak >= 2 ? " " + daysInARow(streak) : "")
-                + ". Una breve passeggiata può aiutare.";
+        String title = streak >= 2 ? t.get("alert.steps.titleDays", streak) : t.get("alert.steps.title");
+        String body = t.get("alert.steps.value", t.thousands(steps), t.thousands(threshold)) + (streak >= 2 ? " " + daysInARow(streak, t) : "")
+                + ". " + t.get("alert.steps.advice");
         return Optional.of(new Draft(
                 title, body, values("steps", Math.round(steps), "threshold", threshold, "streak", streak, "days", config.days()), null));
     }
@@ -258,8 +257,8 @@ final class AlertRules {
         }
     }
 
-    private static String nightsSuffix(int streak) {
-        return streak >= 2 ? ", " + nightsInARow(streak) : "";
+    private static String nightsSuffix(int streak, Texts t) {
+        return streak >= 2 ? ", " + nightsInARow(streak, t) : "";
     }
 
     /** Value minus your median, in the feature's unit; null without either. */

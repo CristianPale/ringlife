@@ -1,6 +1,21 @@
-import { Component, computed, effect, input, signal } from '@angular/core';
-import { GIRO_CENTER, GIRO_RADIUS, GIRO_SIZE, GiroData, arcPath, describeGiro, pointAt, tickLine } from './giro';
-import { Direction, STANDING_LABELS, livellaLayout, standingOf } from './livella';
+import { Component, DestroyRef, ElementRef, NgZone, computed, effect, inject, input, output, signal } from '@angular/core';
+import {
+  GIRO_CENTER,
+  GIRO_RADIUS,
+  GIRO_SIZE,
+  GiroData,
+  READ_FROM_RADIUS,
+  arcPath,
+  describeGiro,
+  minutesAt,
+  pointAt,
+  radiusOf,
+  readingAt,
+  tickLine,
+} from './giro';
+import { energyArc } from '../plugins/energy-curve';
+import { Direction, livellaLayout, standingLabel, standingOf } from './livella';
+import { t } from '../i18n/i18n';
 
 /** L'indice al centro del giro: nome, numero e scostamento dalla tua media. */
 export interface GiroCenter {
@@ -11,6 +26,9 @@ export interface GiroCenter {
   direction?: Direction;
 }
 
+/** Quanto resta la lettura dopo che il dito lascia l'anello. */
+const CLEAR_MS = 3000;
+
 /** Quanto dura l'apertura, ultima bolla compresa: poi il giro torna statico. */
 const PLAY_MS = 2700;
 const CENTER_TUBE_WIDTH = 96;
@@ -19,11 +37,20 @@ const CENTER_TUBE_X = GIRO_CENTER - CENTER_TUBE_WIDTH / 2;
 /**
  * Il giro delle 24 ore (ADR 0020), in testa a Oggi. Fascia chiara tra due tacche: il tuo orario abituale di sonno.
  * Arco blu: il sonno di stanotte. Arco sottile chiaro: la finestra caffeina. Bolla verde: adesso.
+ * Arco sottile dentro il tubo: l'energia prevista (ADR 0052), più pieno dove l'energia è più alta.
+ * Con la curva le ore stanno più vicine al centro.
+ * Un dito sull'anello (dal raggio 66 in fuori) scorre le ore: un cursore segna il punto e il centro dice l'ora e cosa
+ * c'è (energia, sonno, il tuo solito, caffeina). Lasciato il dito, la lettura resta 3 secondi. Il centro apre il Recupero.
  * Al centro l'indice, con la stessa livella delle righe.
  */
 @Component({
   selector: 'app-giro',
-  host: { '[class.play]': 'playing()', '[class.wait]': 'waiting()' },
+  host: {
+    '[class.play]': 'playing()',
+    '[class.wait]': 'waiting()',
+    '[class.reading]': 'reading() !== null',
+    '(click)': 'swallowClick($event)',
+  },
   styles: `
     /* Il disegno è su una griglia di 216 punti e si ingrandisce: tutto il giro scala insieme, testo compreso. */
     :host {
@@ -58,6 +85,40 @@ const CENTER_TUBE_X = GIRO_CENTER - CENTER_TUBE_WIDTH / 2;
       stroke: var(--rl-stage-light);
       stroke-width: 6;
       stroke-linecap: round;
+    }
+    .energy {
+      fill: none;
+      stroke-width: 5;
+      stroke-linecap: butt;
+    }
+    .energy-mark {
+      fill: var(--rl-bg);
+      stroke: var(--rl-text);
+      stroke-width: 1.5;
+    }
+    .cursor-line {
+      stroke: var(--rl-text);
+      stroke-width: 1.5;
+      stroke-linecap: round;
+    }
+    .cursor-dot {
+      fill: var(--rl-text);
+      stroke: var(--rl-bg);
+      stroke-width: 2.5;
+    }
+    .read-time {
+      fill: var(--rl-text);
+      font-size: 34px;
+      font-weight: 500;
+      letter-spacing: -1px;
+      font-family: var(--rl-font-mono);
+    }
+    .read-line {
+      fill: var(--rl-text-2);
+      font-size: 13px;
+    }
+    :host(.reading) .center {
+      visibility: hidden;
     }
     .tick {
       stroke: var(--rl-mark);
@@ -164,6 +225,10 @@ const CENTER_TUBE_X = GIRO_CENTER - CENTER_TUBE_WIDTH / 2;
       :host(.play) .caffeine-arc {
         animation-delay: 1450ms;
       }
+      :host(.play) .energy-arc,
+      :host(.play) .energy-mark {
+        animation: giro-fade 600ms ease-out 1900ms both;
+      }
       :host(.play) .tick,
       :host(.play) .hour,
       :host(.play) .center {
@@ -220,10 +285,30 @@ const CENTER_TUBE_X = GIRO_CENTER - CENTER_TUBE_WIDTH / 2;
     }
   `,
   template: `
-    <svg [attr.width]="size" [attr.height]="size" [attr.viewBox]="'0 0 ' + size + ' ' + size" role="img" [attr.aria-label]="description()">
+    <svg
+      [attr.width]="size"
+      [attr.height]="size"
+      [attr.viewBox]="'0 0 ' + size + ' ' + size"
+      role="img"
+      [attr.aria-label]="description()"
+      (pointerdown)="down($event)"
+      (pointermove)="move($event)"
+      (pointerup)="up()"
+      (pointercancel)="up()"
+    >
       <circle class="ring" [attr.cx]="middle" [attr.cy]="middle" [attr.r]="radius"></circle>
       @if (giro().usual; as usual) {
         <path class="usual-arc" pathLength="1" [attr.d]="arc(usual)"></path>
+      }
+      @if (energy(); as e) {
+        <g class="energy-arc">
+          @for (segment of e.segments; track $index) {
+            <path class="energy" [attr.d]="segment.d" [style.stroke]="segment.color"></path>
+          }
+        </g>
+        @for (mark of e.marks; track mark.min) {
+          <circle class="energy-mark" [attr.cx]="mark.x" [attr.cy]="mark.y" r="4"></circle>
+        }
       }
       @if (giro().caffeine; as caffeine) {
         <path class="caffeine-arc" pathLength="1" [attr.d]="arc(caffeine)"></path>
@@ -231,19 +316,30 @@ const CENTER_TUBE_X = GIRO_CENTER - CENTER_TUBE_WIDTH / 2;
       @if (giro().sleep; as sleep) {
         <path class="sleep-arc" pathLength="1" [attr.d]="arc(sleep)"></path>
       }
-      @if (ticks(); as t) {
-        <line class="tick" [attr.x1]="t[0].x1" [attr.y1]="t[0].y1" [attr.x2]="t[0].x2" [attr.y2]="t[0].y2"></line>
-        <line class="tick" [attr.x1]="t[1].x1" [attr.y1]="t[1].y1" [attr.x2]="t[1].x2" [attr.y2]="t[1].y2"></line>
+      @if (ticks(); as tk) {
+        <line class="tick" [attr.x1]="tk[0].x1" [attr.y1]="tk[0].y1" [attr.x2]="tk[0].x2" [attr.y2]="tk[0].y2"></line>
+        <line class="tick" [attr.x1]="tk[1].x1" [attr.y1]="tk[1].y1" [attr.x2]="tk[1].x2" [attr.y2]="tk[1].y2"></line>
       }
       <circle class="now" [attr.cx]="now().x" [attr.cy]="now().y" r="7"></circle>
+      @if (cursor(); as c) {
+        <line class="cursor-line" [attr.x1]="c.line.x1" [attr.y1]="c.line.y1" [attr.x2]="c.line.x2" [attr.y2]="c.line.y2"></line>
+        <circle class="cursor-dot" [attr.cx]="c.dot.x" [attr.cy]="c.dot.y" r="5"></circle>
+      }
 
-      <text class="hour" x="108" y="38" text-anchor="middle">0</text>
-      <text class="hour" x="180" y="112" text-anchor="middle">6</text>
-      <text class="hour" x="108" y="188" text-anchor="middle">12</text>
-      <text class="hour" x="36" y="112" text-anchor="middle">18</text>
+      @for (hour of hours(); track hour.label) {
+        <text class="hour" [attr.x]="hour.x" [attr.y]="hour.y" text-anchor="middle">{{ hour.label }}</text>
+      }
 
+      @if (reading(); as r) {
+        <g class="readout" role="status">
+          <text class="read-time" x="108" [attr.y]="r.lines.length > 2 ? 96 : 104" text-anchor="middle">{{ r.time }}</text>
+          @for (line of r.lines; track $index) {
+            <text class="read-line" x="108" [attr.y]="(r.lines.length > 2 ? 120 : 128) + $index * 18" text-anchor="middle">{{ line }}</text>
+          }
+        </g>
+      }
       <g class="center">
-        <text class="name" x="108" y="70" text-anchor="middle">{{ center().label }}, su 100</text>
+        <text class="name" x="108" y="70" text-anchor="middle">{{ t('livella.giro.centerName', { label: center().label }) }}</text>
         <text class="value" x="108" y="122" text-anchor="middle">{{ center().value ?? '–' }}</text>
         @if (tube(); as tube) {
           <rect class="tube" [attr.x]="tubeX" y="134" [attr.width]="tubeWidth" height="8" rx="4"></rect>
@@ -254,12 +350,13 @@ const CENTER_TUBE_X = GIRO_CENTER - CENTER_TUBE_WIDTH / 2;
             <circle class="bubble" [class.peggio]="standing() === 'peggio'" [attr.cx]="tubeX + tube.bubbleX" cy="138" r="4.5"></circle>
           }
         }
-        <text class="standing" [class.peggio]="standing() === 'peggio'" [class.meglio]="standing() === 'meglio'" x="108" y="164" text-anchor="middle">{{ standingText() }}</text>
+        <text class="standing" [class.peggio]="standing() === 'peggio'" [class.meglio]="standing() === 'meglio'" x="108" [attr.y]="energy() ? 158 : 164" text-anchor="middle">{{ standingText() }}</text>
       </g>
     </svg>
   `,
 })
 export class GiroComponent {
+  protected readonly t = t;
   readonly giro = input.required<GiroData>();
   readonly center = input.required<GiroCenter>();
   /** Fa partire l'animazione di apertura. Oggi lo alza quando il caricamento iniziale è finito o saltato. */
@@ -278,8 +375,49 @@ export class GiroComponent {
   /** In attesa del via: il giro non si vede ancora. */
   protected readonly waiting = computed(() => this.owner && !this.begun());
 
+  /** `true` mentre il giro mostra una lettura del dito, `false` quando torna il centro. */
+  readonly readingChange = output<boolean>();
+
+  /** L'orario che il dito sta leggendo sull'anello, `null` se nessuno. */
+  private readonly readMinutes = signal<number | null>(null);
+  /** Il dito ha letto l'anello: il clic che segue non apre il Recupero. */
+  private readFromRing = false;
+  private scrubbing = false;
+  private clearTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly zone = inject(NgZone);
+
+  protected readonly reading = computed(() => {
+    const minutes = this.readMinutes();
+    return minutes === null ? null : readingAt(this.giro(), minutes);
+  });
+  protected readonly cursor = computed(() => {
+    const minutes = this.readMinutes();
+    return minutes === null ? null : { line: tickLine(minutes, 70, 104), dot: pointAt(minutes) };
+  });
+
   constructor() {
     GiroComponent.claimed = true;
+    // Un dito che parte sull'anello non fa scorrere la pagina né tirare per aggiornare: legge le ore. Serve un ascoltatore
+    // non passivo, che Angular con (touchstart) non garantisce; sul centro la pagina scorre come sempre.
+    // `preventDefault` ferma lo scorrimento del sistema; `stopPropagation` ferma il gesto di «tira per aggiornare», che
+    // Ionic ascolta su ion-content, più in alto: senza, scorrere l'anello verso il basso rileggeva l'anello.
+    const element = this.host.nativeElement;
+    const onTouchStart = (event: TouchEvent): void => {
+      const touch = event.touches[0];
+      if (touch && this.onRing(touch.clientX, touch.clientY)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    this.zone.runOutsideAngular(() => element.addEventListener('touchstart', onTouchStart, { passive: false }));
+    // Chi contiene il giro sa quando il dito lo sta leggendo, per spegnere i propri gesti (Oggi: tira per aggiornare).
+    effect(() => this.readingChange.emit(this.readMinutes() !== null));
+    const destroyRef = inject(DestroyRef);
+    destroyRef.onDestroy(() => {
+      element.removeEventListener('touchstart', onTouchStart);
+      clearTimeout(this.clearTimer);
+    });
     effect(() => {
       if (this.owner && this.play() && !this.begun()) {
         this.begun.set(true);
@@ -290,6 +428,67 @@ export class GiroComponent {
     });
   }
 
+  /** Il punto dello schermo nella griglia di 216 punti del disegno. */
+  private toGrid(clientX: number, clientY: number): { x: number; y: number } | null {
+    const svg = this.host.nativeElement.querySelector('svg');
+    const rect = svg?.getBoundingClientRect();
+    if (!rect || rect.width === 0) {
+      return null;
+    }
+    return { x: ((clientX - rect.left) / rect.width) * GIRO_SIZE, y: ((clientY - rect.top) / rect.height) * GIRO_SIZE };
+  }
+
+  private onRing(clientX: number, clientY: number): boolean {
+    const p = this.toGrid(clientX, clientY);
+    return p !== null && radiusOf(p.x, p.y) >= READ_FROM_RADIUS;
+  }
+
+  private readAt(clientX: number, clientY: number): void {
+    const p = this.toGrid(clientX, clientY);
+    if (p) {
+      this.readMinutes.set(minutesAt(p.x, p.y));
+    }
+  }
+
+  protected down(event: PointerEvent): void {
+    if (!this.onRing(event.clientX, event.clientY)) {
+      this.readFromRing = false;
+      return;
+    }
+    this.scrubbing = true;
+    this.readFromRing = true;
+    clearTimeout(this.clearTimer);
+    (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
+    this.readAt(event.clientX, event.clientY);
+  }
+
+  protected move(event: PointerEvent): void {
+    if (this.scrubbing) {
+      this.readAt(event.clientX, event.clientY);
+    }
+  }
+
+  protected up(): void {
+    if (!this.scrubbing) {
+      return;
+    }
+    this.scrubbing = false;
+    clearTimeout(this.clearTimer);
+    // Fuori dalla zona: un timer in attesa non deve impedire all'app di risultare «stabile».
+    this.clearTimer = this.zone.runOutsideAngular(() =>
+      setTimeout(() => this.zone.run(() => this.readMinutes.set(null)), CLEAR_MS),
+    );
+  }
+
+  /** Dopo una lettura sull'anello il clic non arriva al collegamento del Recupero. */
+  protected swallowClick(event: MouseEvent): void {
+    if (this.readFromRing) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.readFromRing = false;
+    }
+  }
+
   protected readonly size = GIRO_SIZE;
   protected readonly radius = GIRO_RADIUS;
   protected readonly middle = GIRO_CENTER;
@@ -297,6 +496,27 @@ export class GiroComponent {
   protected readonly tubeWidth = CENTER_TUBE_WIDTH;
 
   protected readonly arc = arcPath;
+  /** L'arco dell'energia nel giro, con i punti di calo e picco. `null` senza plugin. */
+  protected readonly energy = computed(() => {
+    const curve = this.giro().energy;
+    return curve ? energyArc(curve) : null;
+  });
+  /** Le ore 0, 6, 12 e 18: con la curva dell'energia stanno più vicine al centro, per non coprirla. */
+  protected readonly hours = computed(() =>
+    this.energy()
+      ? [
+          { label: '0', x: 108, y: 50 },
+          { label: '6', x: 166, y: 112 },
+          { label: '12', x: 108, y: 174 },
+          { label: '18', x: 50, y: 112 },
+        ]
+      : [
+          { label: '0', x: 108, y: 38 },
+          { label: '6', x: 180, y: 112 },
+          { label: '12', x: 108, y: 188 },
+          { label: '18', x: 36, y: 112 },
+        ],
+  );
   protected readonly now = computed(() => pointAt(this.giro().nowMin));
   protected readonly ticks = computed(() => {
     const usual = this.giro().usual;
@@ -312,14 +532,15 @@ export class GiroComponent {
   });
   protected readonly standingText = computed(() => {
     const standing = this.standing();
-    return standing === null ? 'In calibrazione' : STANDING_LABELS[standing];
+    return standing === null ? t('livella.calibrating') : standingLabel(standing);
   });
-  protected readonly description = computed(() =>
-    describeGiro(
+  protected readonly description = computed(() => {
+    const { label, value } = this.center();
+    return describeGiro(
       this.giro(),
-      this.center().value === null
-        ? `${this.center().label}: nessun dato ancora.`
-        : `${this.center().label} ${this.center().value} su 100, ${this.standingText().toLowerCase()}.`,
-    ),
-  );
+      value === null
+        ? t('livella.giro.centerEmpty', { label })
+        : t('livella.giro.centerValue', { label, value, standing: this.standingText().toLowerCase() }),
+    );
+  });
 }

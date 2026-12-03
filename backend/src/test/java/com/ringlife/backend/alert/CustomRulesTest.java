@@ -13,6 +13,7 @@ import com.ringlife.backend.alert.AlertRules.Draft;
 import com.ringlife.backend.alert.CustomCatalog.Metric;
 import com.ringlife.backend.alert.CustomCatalog.Rule;
 import com.ringlife.backend.compute.History.DayResults;
+import com.ringlife.backend.i18n.Texts;
 
 /** Your own alert rules (ADR 0046) on synthetic days: catalogue, names, conditions, streaks, texts. No real value. */
 class CustomRulesTest {
@@ -87,7 +88,7 @@ class CustomRulesTest {
         assertThat(CustomCatalog.METRICS).extracting(Metric::id).containsExactly(
                 "resting_hr", "hrv", "temperature", "spo2", "sleep_hours", "sleep_debt", "sleep_score", "recovery_score",
                 "stress_score", "movement_score", "steps");
-        assertThat(CustomCatalog.METRICS).extracting(Metric::name).containsExactly(
+        assertThat(CustomCatalog.METRICS).extracting(metric -> metric.name(Texts.IT)).containsExactly(
                 "Battito a riposo", "Variabilità del battito (HRV)", "Temperatura della notte", "Ossigeno della notte (SpO2)",
                 "Ore di sonno", "Debito di sonno", "Indice Sonno", "Recupero", "Stress", "Movimento", "Passi");
         assertThat(CustomCatalog.METRICS).extracting(Metric::night)
@@ -149,6 +150,27 @@ class CustomRulesTest {
         assertThat(CustomCatalog.name(rule("temperature", "above_average", 2, 1)))
                 .isEqualTo("Temperatura della notte sopra la tua media di 2 scostamenti");
         assertThat(CustomCatalog.name(rule("stress_score", "above", 70, 2))).isEqualTo("Stress sopra 70 per 2 giorni di fila");
+    }
+
+    @Test
+    void inEnglishTheNameFollowsTheAppPreview() {
+        assertThat(CustomCatalog.name(rule("steps", "below", 3000, 3), Texts.EN)).isEqualTo("Steps below 3,000 for 3 days in a row");
+        assertThat(CustomCatalog.name(rule("steps", "below", 3000, 1), Texts.EN)).isEqualTo("Steps below 3,000");
+        assertThat(CustomCatalog.name(rule("sleep_debt", "above", 6.5, 1), Texts.EN)).isEqualTo("Sleep debt above 6.5 hours");
+        assertThat(CustomCatalog.name(rule("sleep_hours", "below", 6, 2), Texts.EN)).isEqualTo("Hours of sleep below 6 for 2 nights in a row");
+        assertThat(CustomCatalog.name(rule("hrv", "below_average", 1, 1), Texts.EN))
+                .isEqualTo("Heart rate variability (HRV) below your average by 1 deviation");
+        assertThat(CustomCatalog.name(rule("resting_hr", "above_average", 1.5, 2), Texts.EN))
+                .isEqualTo("Resting heart rate above your average by 1.5 deviations for 2 nights in a row");
+    }
+
+    @Test
+    void inEnglishTheEventIsEnglish() {
+        Rule steps = rule("steps", "below", 3000, 3);
+        AlertRules.Days days = days(day(1).feature("steps", 2400), day(2).feature("steps", 2900), day(3).feature("steps", 1000));
+        Draft draft = CustomRules.evaluate(steps, TODAY.minusDays(1), days, TODAY, Texts.EN).orElseThrow();
+        assertThat(draft.title()).isEqualTo("Steps below 3,000 for 3 days");
+        assertThat(draft.body()).isEqualTo("2,400 steps, below 3,000 for the third day in a row. An alert you created.");
     }
 
     // --- conditions ---

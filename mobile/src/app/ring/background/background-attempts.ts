@@ -1,3 +1,4 @@
+import { dateFormat, t } from '../../i18n/i18n';
 /**
  * Il registro dei tentativi di lettura in background del raccoglitore nativo, riusciti o no (docs/adr/0026). Serve a
  * capire perché una lettura decisa da iOS o da un'automazione di Comandi non è arrivata.
@@ -53,99 +54,102 @@ export function parseBackgroundAttempts(json: string): BackgroundAttempt[] {
   return out.sort((a, b) => b.at - a.at);
 }
 
-const OUTCOMES: Record<string, string> = {
-  saved: 'riuscita',
-  time_limit: 'non riuscita: tempo scaduto',
-  ring_not_found: "non riuscita: il telefono non trova l'anello",
-  connect_failed: 'non riuscita: collegamento non riuscito',
-  bluetooth_off: 'non riuscita: Bluetooth spento',
-  bluetooth_unauthorized: 'non riuscita: manca il permesso Bluetooth',
-  bluetooth_unsupported: 'non riuscita: Bluetooth non disponibile',
-  busy: "saltata: un'altra lettura era in corso",
-  stale: 'rimasta bloccata, chiusa dalla lettura dopo',
-  expired: 'interrotta da iOS: tempo finito',
-  app_reading: "interrotta: l'app ha letto l'anello da sé",
-  app_active: "saltata: l'app era aperta",
-  unlinked: 'saltata: anello scollegato da RingLife',
-};
+/** Esiti noti del nativo, con il loro testo (`ring.attempt.outcome.*`). */
+const OUTCOMES = [
+  'saved',
+  'time_limit',
+  'ring_not_found',
+  'connect_failed',
+  'bluetooth_off',
+  'bluetooth_unauthorized',
+  'bluetooth_unsupported',
+  'busy',
+  'stale',
+  'expired',
+  'app_reading',
+  'app_active',
+  'unlinked',
+] as const;
+type Outcome = (typeof OUTCOMES)[number];
 
-const DAYS = ['oggi', 'ieri'];
-const STAGES: Record<string, string> = {
-  bluetooth: 'in attesa del Bluetooth',
-  connecting: 'durante il collegamento',
-  services: 'durante la preparazione',
-  time: "all'ora",
-  battery: 'alla batteria',
-  sleep: 'al sonno',
-  spo2: "all'ossigeno nel sangue (SpO2)",
-  temp: 'alla temperatura',
-};
-const DAY_STAGES: Record<string, string> = {
-  steps: 'ai passi',
-  hr: 'al battito',
-  stress: 'allo stress',
-  hrv: 'alla variabilità del battito (HRV)',
-};
+function outcomeText(outcome: string): string {
+  return (OUTCOMES as readonly string[]).includes(outcome)
+    ? t(`ring.attempt.outcome.${outcome as Outcome}`)
+    : t('ring.attempt.outcome.other', { outcome });
+}
+
+const STAGES = ['bluetooth', 'connecting', 'services', 'time', 'battery', 'sleep', 'spo2', 'temp', 'tempMeasure'] as const;
+type Stage = (typeof STAGES)[number];
+const DAY_STAGES = ['steps', 'hr', 'stress', 'hrv'] as const;
+type DayStage = (typeof DAY_STAGES)[number];
+
+/** «oggi», «ieri» o «3 giorni fa». */
+function dayText(day: string): string {
+  if (day === '0' || day === '1') {
+    return t(`ring.attempt.day.${day}`);
+  }
+  return t('ring.attempt.daysAgo', { days: day });
+}
 
 /** «al battito di oggi», «durante il collegamento». Vuoto se non si sa. */
 export function stageText(stage: string): string {
   const [kind, day] = stage.split(':');
-  if (day !== undefined && DAY_STAGES[kind]) {
-    return `${DAY_STAGES[kind]} di ${DAYS[Number(day)] ?? `${day} giorni fa`}`;
+  if (day !== undefined && (DAY_STAGES as readonly string[]).includes(kind)) {
+    return t(`ring.attempt.dayStage.${kind as DayStage}`, { day: dayText(day) });
   }
-  return STAGES[stage] ?? '';
+  return (STAGES as readonly string[]).includes(stage) ? t(`ring.attempt.stage.${stage as Stage}`) : '';
 }
 
-const TIME = new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
-const DAY = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long', timeZone: 'Europe/Rome' });
+const TIME: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' };
+const DAY: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', timeZone: 'Europe/Rome' };
 const DAY_KEY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' });
 
 /** «oggi alle 14:05», «ieri alle 00:00», «il 16 novembre alle 18:30». */
 export function attemptWhen(at: number, now: Date): string {
   const when = new Date(at);
-  const time = TIME.format(when);
+  const time = dateFormat(TIME).format(when);
   const key = DAY_KEY.format(when);
   if (key === DAY_KEY.format(now)) {
-    return `oggi alle ${time}`;
+    return t('ring.attempt.when.today', { time });
   }
   if (key === DAY_KEY.format(new Date(now.getTime() - 86_400_000))) {
-    return `ieri alle ${time}`;
+    return t('ring.attempt.when.yesterday', { time });
   }
-  return `il ${DAY.format(when)} alle ${time}`;
+  return t('ring.attempt.when.date', { date: dateFormat(DAY).format(when), time });
 }
 
 /** Fin dove è arrivata la catena dopo una lettura riuscita (docs/adr/0048). */
-const CHAINS: Record<string, string> = {
-  no_page: "dati sul telefono fino all'apertura",
-  decoded: 'non inviata: il server di casa non ha risposto',
-  uploaded: 'inviata, avvisi non scaricati',
-  alerts: 'inviata e avvisi controllati',
-  failed: "invio non riuscito, riprova all'apertura",
-  skipped: "invio lasciato all'app",
-  timeout: 'tempo finito prima di inviare',
-};
+const CHAINS = ['no_page', 'decoded', 'uploaded', 'alerts', 'failed', 'skipped', 'timeout'] as const;
+type Chain = (typeof CHAINS)[number];
 
 export function chainText(chain: string): string {
-  return CHAINS[chain] ?? '';
+  return (CHAINS as readonly string[]).includes(chain) ? t(`ring.attempt.chain.${chain as Chain}`) : '';
 }
 
-const SOURCES: Record<string, string> = { shortcut: 'Comandi', night: 'iOS, di notte' };
+const SOURCES = ['shortcut', 'night', 'nighttemp'] as const;
+type Source = (typeof SOURCES)[number];
+
+function sourceText(source: string): string {
+  return (SOURCES as readonly string[]).includes(source) ? t(`ring.attempt.source.${source as Source}`) : t('ring.attempt.source.ios');
+}
 
 /** Una riga del registro: quando, chi l'ha chiesta, com'è andata e, se non è riuscita, dove si è fermata. */
 export function describeAttempt(attempt: BackgroundAttempt, now: Date): string {
-  const who = SOURCES[attempt.source] ?? 'iOS';
+  const who = sourceText(attempt.source);
   const seconds = Math.max(0, Math.round((attempt.end - attempt.at) / 1000));
-  let result = OUTCOMES[attempt.outcome] ?? `non riuscita (${attempt.outcome})`;
+  let result = outcomeText(attempt.outcome);
   const chain = chainText(attempt.chain);
+  const chainPart = chain ? `, ${chain}` : '';
   if (attempt.outcome === 'saved') {
-    result = `riuscita in ${seconds} s${chain ? `, ${chain}` : ''}`;
+    result = t('ring.attempt.saved', { seconds, chain: chainPart });
   } else if (attempt.outcome === 'partial') {
     // Tempo scaduto, ma le richieste già complete sono state tenute (docs/adr/0048, aggiornamento del 26 novembre).
     const where = stageText(attempt.stage);
-    result = `in parte: tempo scaduto${where ? ` ${where}` : ''}, tenute ${attempt.done} richieste su ${attempt.total}${chain ? `, ${chain}` : ''}`;
+    result = t('ring.attempt.partial', { where: where ? ` ${where}` : '', done: attempt.done, total: attempt.total, chain: chainPart });
   } else if (attempt.total > 0) {
     const where = stageText(attempt.stage);
-    result += `${where ? `, fermata ${where}` : ''}, ${attempt.done} richieste su ${attempt.total}`;
+    result +=
+      (where ? t('ring.attempt.stopped', { where }) : '') + t('ring.attempt.requests', { done: attempt.done, total: attempt.total });
   }
   return `${attemptWhen(attempt.at, now)} · ${who} · ${result}`;
 }

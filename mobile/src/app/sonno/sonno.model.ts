@@ -1,5 +1,6 @@
 import { MeasureRowData } from '../shared/measure-row.component';
 import { SignalRow } from '../shared/signal-row.component';
+import { t } from '../i18n/i18n';
 
 export type SleepStage = 'awake' | 'rem' | 'light' | 'deep';
 
@@ -76,15 +77,25 @@ export function awakeningCount(segments: readonly SleepSegment[]): number {
   return segments.slice(firstSleep).filter((s) => s.stage === 'awake').length;
 }
 
-/** «5 h 52», «45 min». */
+/** «5 h 52», «45 min»; in inglese «5h 52m», «45 min». */
 export function formatHoursMinutes(minutes: number): string {
   const total = Math.max(0, Math.round(minutes));
   const hours = Math.floor(total / 60);
   const rest = total % 60;
   if (hours === 0) {
-    return `${rest} min`;
+    return t('sonno.duration.minutes', { minutes: rest });
   }
-  return `${hours} h ${String(rest).padStart(2, '0')}`;
+  return t('sonno.duration.hours', { hours, minutes: String(rest).padStart(2, '0') });
+}
+
+/** Il nome di una fase della notte: «Profondo», «REM», «Leggero», «Sveglio». */
+export function stageName(stage: SleepStage): string {
+  return t(`sonno.stage.${stage}`);
+}
+
+/** Il nome di un segnale dell'indice Sonno: «Durata», «Efficienza»… */
+export function sleepSignalLabel(id: SleepSignalId): string {
+  return t(`sonno.signal.${id}`);
 }
 
 /** Una notte per la regolarità: punto medio del sonno in minuti dopo la mezzanotte del giorno del risveglio

@@ -24,6 +24,22 @@ describe('PluginCardComponent', () => {
     expect(root.querySelector('polyline')?.getAttribute('points')?.split(' ')).toHaveLength(2);
   });
 
+  it('draws a curve with its marks and a text alternative', () => {
+    const { root } = render({
+      type: 'curve',
+      title: 'Energia prevista di oggi',
+      fromMin: 420,
+      stepMin: 15,
+      points: [30, 60, 70],
+      marks: [{ min: 435, label: 'Picco' }],
+      caption: 'Stima, non una misura.',
+    });
+    expect(root.querySelector('.curve-line')?.getAttribute('points')?.split(' ')).toHaveLength(3);
+    expect(root.querySelector('.curve-mark-label')?.textContent).toContain('Picco 07:15');
+    expect(root.querySelector('svg')?.getAttribute('aria-label')).toBe('Da 30 a 70 su 100, picco alle 07:15.');
+    expect(root.querySelector('.caption')?.textContent).toContain('Stima');
+  });
+
   it('says there is no data for a trend with only gaps', () => {
     const { root } = render({ type: 'trend', title: 'Passi', points: [null, null], unit: null, caption: null });
     expect(root.querySelector('svg')?.getAttribute('aria-label')).toBe('Nessun dato');

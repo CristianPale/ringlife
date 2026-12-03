@@ -5,6 +5,7 @@ import { RingLifeApi } from '../api/ringlife-api';
 import { BackgroundBridge } from '../ring/background/ring-background';
 import { SettingsService } from '../settings/settings.service';
 import { PushStatus } from './push.model';
+import { t } from '../i18n/i18n';
 
 /** Dove sta sul telefono la scelta delle push (docs/adr/0047). Token e chiave no: li tiene iOS. */
 export const PUSH_STORE_KEY = 'push.v1';
@@ -127,25 +128,25 @@ export class PushService {
 export function pushText(enabled: boolean, status: PushStatus | null, problem: PushProblem | null): string {
   switch (problem) {
     case 'not_configured':
-      return "Su questo iPhone non sono ancora disponibili: manca la configurazione di Apple nell'app. Finché manca, gli avvisi arrivano quando l'app legge l'anello.";
+      return t('avvisi.push.notConfigured');
     case 'denied':
-      return "Le notifiche di RingLife sono spente nelle Impostazioni dell'iPhone.";
+      return t('avvisi.push.denied');
     case 'unsupported':
-      return "Disponibili solo nell'app sull'iPhone.";
+      return t('avvisi.push.unsupported');
     case 'offline':
-      return 'Non salvato: il server di casa non risponde.';
+      return t('avvisi.push.offline');
     case 'keychain':
     case 'failed':
-      return 'Non riuscito: riprova più tardi.';
+      return t('avvisi.push.failed');
     default:
       break;
   }
   if (!enabled) {
-    return "Spente: gli avvisi arrivano quando l'app legge l'anello, all'apertura o in background.";
+    return t('avvisi.push.off');
   }
   if (status && !status.serverReady) {
-    return "Il server di casa non ha ancora la chiave di Apple: finché manca, gli avvisi arrivano quando l'app legge l'anello.";
+    return t('avvisi.push.noServerKey');
   }
-  const error = status?.lastError ? ` Ultimo invio non riuscito: ${status.lastError}.` : '';
-  return `Attive: ogni avviso arriva appena il server lo calcola, anche con l'app chiusa. Apple vede solo «Avviso di RingLife»: il testo vero è cifrato e lo legge solo il telefono.${error}`;
+  const error = status?.lastError ? t('avvisi.push.lastError', { error: status.lastError }) : '';
+  return t('avvisi.push.on', { error });
 }

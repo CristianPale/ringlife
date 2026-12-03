@@ -8,7 +8,8 @@ import {
   IonTitle,
   IonToolbar,
 } from '@ionic/angular';
-import { GUIDE_GROUPS, guideGroup, guideTopic } from './guide';
+import { GUIDE_GROUPS, GuideGroupId, guideGroup, guideTopic } from './guide';
+import { t } from '../i18n/i18n';
 
 /**
  * La Guida (docs/adr/0040). Senza argomento (`/guida`) è l'elenco di tutte le pagine, per gruppo; con un argomento
@@ -26,10 +27,10 @@ import { GUIDE_GROUPS, guideGroup, guideTopic } from './guide';
           <ion-back-button
             [defaultHref]="topic() ? '/guida' : '/tabs/oggi'"
             text=""
-            [attr.aria-label]="topic() ? 'Indietro' : 'Indietro a Oggi'"
+            [attr.aria-label]="topic() ? t('guida.back') : t('guida.backToToday')"
           ></ion-back-button>
         </ion-buttons>
-        <ion-title>Guida</ion-title>
+        <ion-title>{{ t('guida.title') }}</ion-title>
       </ion-toolbar>
     </ion-header>
 
@@ -51,7 +52,7 @@ import { GUIDE_GROUPS, guideGroup, guideTopic } from './guide';
             }
             @if (related().length > 0) {
               <section aria-labelledby="vedi-anche">
-                <h2 id="vedi-anche" class="group-title">Vedi anche</h2>
+                <h2 id="vedi-anche" class="group-title">{{ t('guida.seeAlso') }}</h2>
                 <ul class="topics">
                   @for (item of related(); track item.id) {
                     <li>
@@ -68,19 +69,17 @@ import { GUIDE_GROUPS, guideGroup, guideTopic } from './guide';
                 </ul>
               </section>
             }
-            <a class="all" routerLink="/guida">Tutta la guida</a>
+            <a class="all" routerLink="/guida">{{ t('guida.all') }}</a>
           } @else {
-            <h1>Pagina non trovata</h1>
-            <p>Questa pagina della guida non c'è.</p>
-            <a class="all" routerLink="/guida">Tutta la guida</a>
+            <h1>{{ t('guida.notFound.title') }}</h1>
+            <p>{{ t('guida.notFound.text') }}</p>
+            <a class="all" routerLink="/guida">{{ t('guida.all') }}</a>
           }
         } @else {
-          <p class="intro">
-            Che cosa vuol dire ogni numero dell'app, come si calcola e da dove vengono i dati.
-          </p>
-          @for (group of groups; track group.id) {
+          <p class="intro">{{ t('guida.intro') }}</p>
+          @for (group of groups(); track group.id) {
             <section [attr.aria-labelledby]="'gruppo-' + group.id">
-              <h2 class="group-title" [id]="'gruppo-' + group.id">{{ group.title }}</h2>
+              <h2 class="group-title" [id]="'gruppo-' + group.id">{{ groupTitle(group.id) }}</h2>
               <ul class="topics">
                 @for (item of group.topics; track item.id) {
                   <li>
@@ -99,9 +98,7 @@ import { GUIDE_GROUPS, guideGroup, guideTopic } from './guide';
             </section>
           }
         }
-        <p class="disclaimer">
-          RingLife non è un dispositivo medico. Stime e suggerimenti non sono diagnosi.
-        </p>
+        <p class="disclaimer">{{ t('guida.disclaimer') }}</p>
       </main>
     </ion-content>
   `,
@@ -109,6 +106,7 @@ import { GUIDE_GROUPS, guideGroup, guideTopic } from './guide';
 export class GuidaPage {
   /** L'argomento, dall'indirizzo `/guida/<id>`. Senza, si vede l'elenco. */
   readonly topic = input<string | undefined>(undefined);
+  protected readonly t = t;
 
   protected readonly page = computed(() => {
     const id = this.topic();
@@ -121,8 +119,16 @@ export class GuidaPage {
       .filter((item): item is NonNullable<typeof item> => item !== null),
   );
 
-  protected readonly groups = GUIDE_GROUPS.map((group) => ({
-    ...group,
-    topics: guideGroup(group.id),
-  }));
+  /** The groups with their pages in the current language: a `computed`, so a language change redraws the list. */
+  protected readonly groups = computed(() =>
+    GUIDE_GROUPS.map((group) => ({
+      ...group,
+      topics: guideGroup(group.id),
+    })),
+  );
+
+  /** The group heading in the current language (docs/adr/0054). */
+  protected groupTitle(id: GuideGroupId): string {
+    return t(`guida.group.${id}`);
+  }
 }

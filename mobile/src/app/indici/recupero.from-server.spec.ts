@@ -1,6 +1,7 @@
 import { DayView } from '../api/api.model';
 import { recuperoFromServer } from './recupero.from-server';
 import { RECUPERO_SAMPLE } from './recupero.sample';
+import { setLanguage } from '../i18n/language';
 
 interface Comp {
   id: string;
@@ -105,5 +106,22 @@ describe('recuperoFromServer', () => {
     const broken = day('2026-11-12', 64);
     broken.scores['recovery'].components = null;
     expect(recuperoFromServer(RECUPERO_SAMPLE, [broken])!.contributors).toEqual([]);
+  });
+
+  describe('in English', () => {
+    beforeEach(() => setLanguage('en'));
+    afterEach(() => setLanguage('it'));
+
+    it('writes labels, values and your average in English, with a decimal point', () => {
+      const [hrv, rhr, temp, sonno] = recuperoFromServer(RECUPERO_SAMPLE, [day('2026-11-12', 64)])!.contributors;
+      expect(hrv.label).toBe('HRV');
+      expect(hrv.fullName).toBe('Heart rate variability');
+      expect(hrv.baselineText).toBe('Your average: 52 ms');
+      expect(rhr.label).toBe('Resting heart rate');
+      expect(temp.valueText).toBe('+0.3 °C');
+      expect(temp.baselineText).toBe('Difference from your average');
+      expect(sonno.label).toBe('Sleep');
+      expect(sonno.valueText).toBe('62 out of 100');
+    });
   });
 });

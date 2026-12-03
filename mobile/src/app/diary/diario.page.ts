@@ -1,11 +1,12 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { IonContent } from '@ionic/angular';
 import { ChipGroupComponent, ChipOption } from '../shared/chip-group.component';
-import { EntryKind, KIND_LABELS, buildTimeline, kindsPresent } from './diary-timeline';
+import { EntryKind, buildTimeline, kindLabel, kindsPresent } from './diary-timeline';
 import { EpisodeCompletionComponent } from './episode-completion.component';
 import { Clock, HeadacheService } from './headache.service';
 import { JournalService } from './journal.service';
 import { HabitualCaffeineService } from './habitual-caffeine.service';
+import { t } from '../i18n/i18n';
 
 /**
  * Scheda Diario: completare l'ultima cefalea e rileggere la cronologia di cefalee, caffeina, alcol e note.
@@ -19,7 +20,7 @@ import { HabitualCaffeineService } from './habitual-caffeine.service';
     <ion-content [fullscreen]="true">
       <main class="page">
         <header class="header">
-          <h1>Diario</h1>
+          <h1>{{ t('diary.title') }}</h1>
         </header>
 
         @if (pending(); as episode) {
@@ -27,12 +28,12 @@ import { HabitualCaffeineService } from './habitual-caffeine.service';
         }
 
         <section aria-labelledby="cronologia">
-          <h2 id="cronologia" class="section-title">Cronologia</h2>
+          <h2 id="cronologia" class="section-title">{{ t('diary.history') }}</h2>
 
           @if (filterOptions().length > 1) {
             <app-chip-group
               class="filters"
-              label="Filtra"
+              [label]="t('diary.filter')"
               variant="filter"
               [options]="filterOptions()"
               [selected]="[filter()]"
@@ -46,17 +47,22 @@ import { HabitualCaffeineService } from './habitual-caffeine.service';
               @for (entry of day.entries; track entry.id) {
                 <li [class.habitual]="entry.habitual">
                   <span class="time">{{ entry.time }}</span>
-                  <span class="text">{{ entry.text }}@if (entry.habitual) {<span class="habit-note">abituale, segnata da sola</span>}</span>
+                  <span class="text">{{ entry.text }}@if (entry.habitual) {<span class="habit-note">{{ t('diary.habitNote') }}</span>}</span>
                   @if (entry.habitual) {
-                    <button type="button" class="habit-skip" [attr.aria-label]="'Togli ' + entry.text + ', ' + day.label" (click)="skip(entry.id)">
-                      Togli
+                    <button
+                      type="button"
+                      class="habit-skip"
+                      [attr.aria-label]="t('diary.habitSkipLabel', { entry: entry.text, day: day.label })"
+                      (click)="skip(entry.id)"
+                    >
+                      {{ t('diary.habitSkip') }}
                     </button>
                   }
                 </li>
               }
             </ul>
           } @empty {
-            <p class="empty">Ancora niente qui. Cefalee, caffeina, alcol e note che registri compaiono in questa lista.</p>
+            <p class="empty">{{ t('diary.empty') }}</p>
           }
         </section>
       </main>
@@ -69,6 +75,7 @@ export class DiarioPage {
   private readonly clock = inject(Clock);
   private readonly habits = inject(HabitualCaffeineService);
 
+  protected readonly t = t;
   protected readonly pending = this.headaches.pendingCompletion;
   protected readonly filter = signal<'all' | EntryKind>('all');
 
@@ -79,7 +86,7 @@ export class DiarioPage {
     const kinds = this.kinds();
     return kinds.length < 2
       ? []
-      : [{ code: 'all', label: 'Tutto' }, ...kinds.map((k) => ({ code: k, label: KIND_LABELS[k] }))];
+      : [{ code: 'all', label: t('diary.filter.all') }, ...kinds.map((k) => ({ code: k, label: kindLabel(k) }))];
   });
 
   protected readonly timeline = computed(() => {

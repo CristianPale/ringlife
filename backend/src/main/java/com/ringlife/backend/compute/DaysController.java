@@ -87,10 +87,10 @@ class DaysController {
         LocalDate start = parse(from);
         LocalDate end = parse(to);
         if (end.isBefore(start)) {
-            throw ApiException.badRequest("Intervallo non valido");
+            throw ApiException.badRequest("error.invalidRange");
         }
         if (start.plusDays(MAX_RANGE_DAYS).isBefore(end)) {
-            throw ApiException.badRequest("Intervallo troppo lungo: massimo " + MAX_RANGE_DAYS + " giorni");
+            throw ApiException.badRequest("error.rangeTooLong", MAX_RANGE_DAYS);
         }
         return range(deviceId, start, end);
     }
@@ -204,7 +204,7 @@ class DaysController {
         try {
             return LocalDate.parse(value);
         } catch (DateTimeParseException e) {
-            throw ApiException.badRequest("Data non valida: usa AAAA-MM-GG");
+            throw ApiException.badRequest("error.invalidDate");
         }
     }
 }

@@ -2,14 +2,27 @@ package com.ringlife.backend.push;
 
 import java.util.List;
 
+import com.ringlife.backend.i18n.Texts;
+
 /** Sends one push to a registered phone (ADR 0047). Never throws: every failure is an {@link Outcome}. */
 public interface PushSender {
 
     /**
      * What the push says, encrypted: title, body, the app page to open and the events it covers. `timeSensitive` asks
-     * iOS for the «time-sensitive» interruption level (delivery `importante`).
+     * iOS for the «time-sensitive» interruption level (delivery `importante`). `fallback` is the visible text shown if
+     * the phone cannot decrypt, in the device's language (ADR 0054).
      */
-    record Message(String title, String body, String route, List<String> ids, boolean timeSensitive) {}
+    record Message(String title, String body, String route, List<String> ids, boolean timeSensitive, String fallback) {
+
+        /** With the Italian fallback text. */
+        public Message(String title, String body, String route, List<String> ids, boolean timeSensitive) {
+            this(title, body, route, ids, timeSensitive, Texts.IT.get("push.fallback"));
+        }
+
+        public Message {
+            fallback = fallback == null || fallback.isBlank() ? Texts.IT.get("push.fallback") : fallback;
+        }
+    }
 
     /** How Apple answered. */
     enum Result {

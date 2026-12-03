@@ -18,6 +18,10 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * Le entita' di Home Assistant (ADR 0011, docs/ha-entities.md): definizioni, messaggi di discovery e stati.
  * Funzioni pure: gli stessi dati danno gli stessi messaggi.
+ *
+ * <p>Always Italian, whatever the device's language (ADR 0054): names, states and attributes are a contract with the
+ * home project's automations. Nothing here reads {@code Texts} or the device's language; the alerts sensor's title is
+ * the event's Italian title ({@code AlertService#homeAssistantSummary}).
  */
 final class HaEntities {
 

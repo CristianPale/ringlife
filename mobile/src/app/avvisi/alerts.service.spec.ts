@@ -10,6 +10,7 @@ import { RingSyncService } from '../ring/ring-sync.service';
 import { SettingsService } from '../settings/settings.service';
 import { AlertEvent, AlertsConfig } from './alerts.model';
 import { ALERTS_CACHE_KEY, AlertsService, serviceAlertsOf } from './alerts.service';
+import { setLanguage } from '../i18n/language';
 
 const DAY = 86_400_000;
 const CONFIG: AlertsConfig = {
@@ -146,5 +147,17 @@ describe('AlertsService', () => {
       ['server-unreachable', 'Server di casa non raggiungibile da 2 giorni'],
     ]);
     expect(serviceAlertsOf(now - DAY, false, now - DAY, now)).toEqual([]);
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('writes the service alerts in English', () => {
+      setLanguage('en');
+      const now = Date.parse('2026-11-24T10:00:00Z');
+      const alerts = serviceAlertsOf(now - 4 * DAY, false, null, now);
+      expect(alerts.map((a) => a.title)).toEqual(['Ring data not sent for 4 days', 'Home server unreachable']);
+      expect(alerts[1].body).toContain('Check Tailscale');
+    });
   });
 });

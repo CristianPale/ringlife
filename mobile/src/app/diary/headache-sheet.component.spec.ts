@@ -79,14 +79,14 @@ describe('HeadacheSheetComponent', () => {
     expect(started).toHaveLength(0);
   });
 
-  it('offers Caffeina, Alcol and Nota under the intensity, and tells which one was chosen', () => {
+  it('offers Caffeina, Alcol, Energia and Nota under the intensity, and tells which one was chosen', () => {
     const { fixture, root, started } = render(new Date(2026, 10, 3, 7, 44));
     const chosen: OtherEntry[] = [];
     fixture.componentInstance.other.subscribe((kind) => chosen.push(kind));
     const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('.other'));
-    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Caffeina', 'Alcol', 'Nota']);
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Caffeina', 'Alcol', 'Energia', 'Nota']);
     buttons.forEach((b) => b.click());
-    expect(chosen).toEqual(['caffeine', 'alcohol', 'note']);
+    expect(chosen).toEqual(['caffeine', 'alcohol', 'energy', 'note']);
     // Scegliere altro non apre un episodio.
     expect(started).toHaveLength(0);
   });

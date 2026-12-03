@@ -4,6 +4,7 @@ import { RingDeviceService } from '../ring/ring-device.service';
 import { RingSyncService } from '../ring/ring-sync.service';
 import { RingCardAction, describeRingCard } from './ring-card.model';
 import { SettingsService } from './settings.service';
+import { t } from '../i18n/i18n';
 
 /**
  * La scheda dell'anello in cima alle Impostazioni (docs/adr/0030): chi è, com'è il firmware, e un pulsante per
@@ -18,7 +19,7 @@ import { SettingsService } from './settings.service';
       <div class="head">
         <div class="text">
           <h2 id="ring-card-title" class="name">{{ v.title }}</h2>
-          <p class="status" role="status">{{ busy() ? "Leggo l'anello…" : v.status }}</p>
+          <p class="status" role="status">{{ busy() ? t('settings.ring.reading') : v.status }}</p>
         </div>
         <svg class="art" viewBox="0 0 96 96" aria-hidden="true">
           <ellipse class="inner" cx="47" cy="48" rx="21" ry="31"></ellipse>
@@ -53,7 +54,7 @@ import { SettingsService } from './settings.service';
         <p class="note">{{ hint }}</p>
       }
       @if (v.canForget) {
-        <button type="button" class="forget" [disabled]="busy()" (click)="forget()">Usa un altro anello</button>
+        <button type="button" class="forget" [disabled]="busy()" (click)="forget()">{{ t('settings.card.forget') }}</button>
       }
     </section>
   `,
@@ -66,6 +67,7 @@ export class RingCardComponent {
   /** Sul telefono. Nel browser non c'è Bluetooth: la scheda lo dice. */
   readonly native = input(Capacitor.isNativePlatform());
 
+  protected readonly t = t;
   protected readonly busy = this.ringSync.busy;
   protected readonly view = computed(() =>
     describeRingCard({

@@ -1,3 +1,4 @@
+import { setLanguage } from '../i18n/language';
 import { TestBed } from '@angular/core/testing';
 import { DebtBarsComponent } from './debt-bars.component';
 
@@ -47,6 +48,19 @@ describe('DebtBarsComponent', () => {
   it('describes the week in words', () => {
     expect(render(WEEK).querySelector('svg')?.getAttribute('aria-label')).toBe(
       "Ore di sonno delle ultime 7 notti rispetto all'obiettivo di 8 h 00. Stanotte 5 h 52.",
+    );
+  });
+});
+
+describe('DebtBarsComponent in English', () => {
+  afterEach(() => setLanguage('it'));
+
+  it('describes the week in English', () => {
+    setLanguage('en');
+    const root = render(WEEK);
+    expect(root.querySelector('text.number')?.textContent).toBe('8 h');
+    expect(root.querySelector('svg')?.getAttribute('aria-label')).toBe(
+      'Hours of sleep over the last 7 nights compared with your goal of 8h 00m. Last night 5h 52m.',
     );
   });
 });

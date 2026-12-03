@@ -7,9 +7,10 @@ import { Clock, SystemClock } from '../diary/clock';
 import { SettingsService } from '../settings/settings.service';
 import {
   EMPTY_QUEUE,
-  MEASURE_NAMES,
+  measureName,
   RingQueue,
   enqueue,
+  enqueueMeasured,
   lastNightOf,
   markSent,
   measureMismatches,
@@ -26,6 +27,7 @@ import { StepsLogService } from './steps-log.service';
 import { ManualMeasureLogService } from './manual-measure-log.service';
 import { MEASURE_METRIC, MeasureKind } from './measure.model';
 import { splitPlausible } from './sample-contract';
+import { t } from '../i18n/i18n';
 import { RingError, RingMeasureStates, RingSource, describeRingError } from './ring-source';
 import { RingSourceProvider } from './ring-source.provider';
 import { BackgroundBridge } from './background/ring-background';
@@ -44,6 +46,9 @@ export const RING_RETRY_PAUSE_MS = new InjectionToken<number>('RING_RETRY_PAUSE_
   factory: () => 1_500,
 });
 
+/** La misura automatica della temperatura dopo una sincronizzazione (docs/adr/0053). Nei test si spegne dove non serve. */
+export const AUTO_TEMPERATURE = new InjectionToken<boolean>('AUTO_TEMPERATURE', { providedIn: 'root', factory: () => true });
+
 /** Com'è andata una misura a comando (docs/adr/0039): valore e istante, o il messaggio d'errore. */
 export type MeasureResult = { ok: true; kind: MeasureKind; value: number; ts: number } | { ok: false; kind: MeasureKind; message: string };
 
@@ -57,6 +62,9 @@ function worthRetrying(error: unknown): boolean {
  * coda al server. Le due fasi sono indipendenti: senza server si legge e si accoda, senza anello si invia quello che c'è.
  * Il primo errore di una fase la ferma, non l'altra, e quello che è in coda non si perde. Non lancia mai.
  */
+/** Ogni quanto, al massimo, la misura automatica della temperatura con l'app aperta (docs/adr/0053). */
+export const AUTO_TEMPERATURE_EVERY_MS = 30 * 60_000;
+
 @Injectable({ providedIn: 'root' })
 export class RingSyncService {
   private readonly repository = inject(RingQueueRepository, { optional: true });
@@ -72,6 +80,7 @@ export class RingSyncService {
   private readonly steps = inject(StepsLogService);
   private readonly manual = inject(ManualMeasureLogService);
   private readonly retryPauseMs = inject(RING_RETRY_PAUSE_MS);
+  private readonly autoTemperatureOn = inject(AUTO_TEMPERATURE);
   /** L'ultima lettura fatta in background, ms (docs/adr/0026). `null` se non ce ne sono state. */
   readonly lastBackground = signal<number | null>(null);
   /** Gli ultimi tentativi di lettura in background, riusciti o no, dal più recente (docs/adr/0026). */
@@ -93,8 +102,12 @@ export class RingSyncService {
   readonly readingBattery = signal(false);
   /** La misura a comando in corso, circa 30 secondi (docs/adr/0039); `null` se nessuna. */
   readonly measuring = signal<MeasureKind | null>(null);
+  /** È in corso la misura automatica della temperatura dopo una sincronizzazione (docs/adr/0053). */
+  readonly measuringTemperature = signal(false);
   /** L'anello è impegnato da una sincronizzazione, una lettura della batteria o una misura: una sessione dal vivo aspetta. */
-  readonly busy = computed(() => this.syncing() || this.readingBattery() || this.measuring() !== null);
+  readonly busy = computed(
+    () => this.syncing() || this.readingBattery() || this.measuring() !== null || this.measuringTemperature(),
+  );
   /** Quando è cominciata l'ultima sincronizzazione, ms; `null` se non ce ne sono state. Serve alla lettura al ritorno. */
   readonly lastStarted = signal<number | null>(null);
   readonly step = signal<RingSyncStep | null>(null);
@@ -138,7 +151,11 @@ export class RingSyncService {
       this.cancelled = false;
       this.running = Promise.all([this.batteryRun, this.measureRun, this.chainRun])
         .then(() => this.run())
-        .finally(() => (this.running = null));
+        .finally(() => {
+          this.running = null;
+          // A sincronizzazione finita, non dentro: la schermata d'avvio e «tira per aggiornare» non aspettano la misura.
+          this.autoTemperature();
+        });
     }
     return this.running;
   }
@@ -234,7 +251,7 @@ export class RingSyncService {
       return Promise.resolve({ ok: false, kind, message: describeRingError(new RingError('unsupported')) });
     }
     if (this.running || this.batteryRun || this.measureRun) {
-      return Promise.resolve({ ok: false, kind, message: "L'anello è impegnato in un'altra lettura. Riprova tra poco." });
+      return Promise.resolve({ ok: false, kind, message: t('ring.error.busy') });
     }
     this.measureRun = this.measureOnce(source, kind).finally(() => (this.measureRun = null));
     return this.measureRun;
@@ -248,7 +265,7 @@ export class RingSyncService {
       const ts = this.clock.now().getTime();
       // Lo stesso controllo dei campioni dello storico: un valore impossibile è un formato letto male.
       if (splitPlausible([{ metric: MEASURE_METRIC[kind], ts, value }]).kept.length === 0) {
-        return { ok: false, kind, message: describeRingError(new RingError('measure_failed', 'valore impossibile')) };
+        return { ok: false, kind, message: describeRingError(new RingError('measure_failed', t('ring.detail.impossibleValue'))) };
       }
       await this.manual.record(kind, ts, value);
       if (kind === 'temperature') {
@@ -265,6 +282,61 @@ export class RingSyncService {
       }
       this.measuring.set(null);
     }
+  }
+
+  /**
+   * La temperatura la misura RingLife (docs/adr/0053): l'anello non la registra da solo. Dopo una sincronizzazione
+   * riuscita, con la temperatura accesa in Impostazioni, l'anello non in carica e nessuna misura automatica negli ultimi
+   * 30 minuti, parte una misura a comando. Il valore va in coda e al server come un campione dello storico.
+   */
+  private autoTemperature(): void {
+    const source = this.sources.current();
+    if (!this.autoTemperatureOn || source.kind === 'none' || this.cancelled || this.ringError() !== null || this.charging()) {
+      return;
+    }
+    if (!this.settings.settings().ring.temperature || this.running || this.batteryRun || this.measureRun || this.chainRun) {
+      return;
+    }
+    const now = this.clock.now().getTime();
+    const lastAutomatic = this.temperature
+      .readings()
+      .filter((r) => !r.manual)
+      .at(-1);
+    if (lastAutomatic && now - lastAutomatic.ts < AUTO_TEMPERATURE_EVERY_MS) {
+      return;
+    }
+    this.measureRun = this.autoTemperatureOnce(source).finally(() => (this.measureRun = null));
+  }
+
+  private async autoTemperatureOnce(source: RingSource): Promise<MeasureResult> {
+    const kind: MeasureKind = 'temperature';
+    this.measuringTemperature.set(true);
+    let result: MeasureResult;
+    try {
+      await source.connect();
+      const value = await source.measure(kind);
+      const now = this.clock.now();
+      const { kept } = splitPlausible([{ metric: MEASURE_METRIC[kind], ts: now.getTime(), value }]);
+      if (kept.length === 0) {
+        return { ok: false, kind, message: describeRingError(new RingError('measure_failed', t('ring.detail.impossibleValue'))) };
+      }
+      await this.temperature.add(kept, now.getTime());
+      await this.persist(enqueueMeasured(this.queueState(), kept, tzOffsetMin(now)));
+      result = { ok: true, kind, value, ts: now.getTime() };
+    } catch (error) {
+      // Non si mostra: si riprova dopo la prossima sincronizzazione.
+      return { ok: false, kind, message: describeRingError(error) };
+    } finally {
+      try {
+        await source.disconnect();
+      } catch {
+        // Già scollegato.
+      }
+      this.measuringTemperature.set(false);
+    }
+    // A misura finita e anello libero: un server spento la lascia in coda per la prossima volta.
+    await this.upload();
+    return result;
   }
 
   private async run(): Promise<void> {
@@ -300,10 +372,11 @@ export class RingSyncService {
     await this.loadBackgroundAttempts();
     for (const run of parseBackgroundRuns(json)) {
       const { kept } = splitPlausible(run.reading.samples);
-      await this.temperature.add(kept, this.clock.now().getTime());
+      const measured = splitPlausible(run.measured).kept;
+      await this.temperature.add([...kept, ...measured], this.clock.now().getTime());
       await this.heartRate.add(kept, this.clock.now().getTime());
       await this.steps.add(kept, this.clock.now().getTime());
-      const queue = enqueue(this.queueState(), { ...run.reading, samples: kept }, run.tzOffsetMin);
+      const queue = enqueueMeasured(enqueue(this.queueState(), { ...run.reading, samples: kept }, run.tzOffsetMin), measured, run.tzOffsetMin);
       const last = this.queueState().last;
       // L'ultima lettura resta quella più recente tra primo piano e background.
       const newer = !last || run.at > last.at;
@@ -416,7 +489,7 @@ export class RingSyncService {
       // Misure che l'anello aveva perso, pur scritte prima: lo si dice in Impostazioni › Anello.
       const lost = onRing && sameRingSettings(applied, wanted) ? (different ?? []) : [];
       if (lost.length > 0) {
-        this.measuresRestored.set({ at: this.clock.now().getTime(), names: lost.map((key) => MEASURE_NAMES[key]) });
+        this.measuresRestored.set({ at: this.clock.now().getTime(), names: lost.map((key) => measureName(key)) });
       }
       // Un primo tentativo fallito qui non deve restare come errore se il secondo le ha scritte.
       this.settingsError.set(null);

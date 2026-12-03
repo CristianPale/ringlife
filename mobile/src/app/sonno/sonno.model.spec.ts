@@ -1,5 +1,6 @@
+import { setLanguage } from '../i18n/language';
 import { NightMidpoint, SLEEP_WEIGHTS, awakeningCount, efficiency, expandSegments, formatHoursMinutes, regularity } from './sonno.model';
-import { SONNO_SAMPLE } from './sonno.sample';
+import { sonnoSample } from './sonno.sample';
 import { hypnogramBlocks, rowY } from './hypnogram';
 
 function nights(values: number[], weekendFrom = values.length): NightMidpoint[] {
@@ -13,7 +14,7 @@ describe('sonno model', () => {
   });
 
   it('matches the Sonno tile on Oggi (62)', () => {
-    expect(SONNO_SAMPLE.value).toBe(62);
+    expect(sonnoSample().value).toBe(62);
   });
 
   it('formats hours and minutes', () => {
@@ -24,7 +25,7 @@ describe('sonno model', () => {
   });
 
   it('computes the sample night: 5 h 52 asleep, 6 h 37 in bed, 3 awakenings', () => {
-    const segments = SONNO_SAMPLE.segments;
+    const segments = sonnoSample().segments;
     const bed = segments.reduce((sum, s) => sum + s.durationMin, 0);
     expect(bed).toBe(397);
     expect(Math.round(efficiency(segments) * 100)).toBe(89);
@@ -72,16 +73,16 @@ describe('sonno model', () => {
     });
 
     it('gives 52 for the sample week', () => {
-      expect(SONNO_SAMPLE.regularity.score).toBe(52);
-      expect(SONNO_SAMPLE.regularity.weekendGapMin).toBe(77);
+      expect(sonnoSample().regularity.score).toBe(52);
+      expect(sonnoSample().regularity.weekendGapMin).toBe(77);
     });
   });
 });
 
 describe('hypnogram geometry', () => {
   it('draws one block per segment, in time order', () => {
-    const blocks = hypnogramBlocks(SONNO_SAMPLE.segments);
-    expect(blocks).toHaveLength(SONNO_SAMPLE.segments.length);
+    const blocks = hypnogramBlocks(sonnoSample().segments);
+    expect(blocks).toHaveLength(sonnoSample().segments.length);
     for (let i = 1; i < blocks.length; i++) {
       expect(blocks[i].x).toBeGreaterThanOrEqual(blocks[i - 1].x);
     }
@@ -100,5 +101,35 @@ describe('hypnogram geometry', () => {
 
   it('returns nothing for an empty night', () => {
     expect(hypnogramBlocks([])).toEqual([]);
+  });
+});
+
+describe('sonno model in English', () => {
+  afterEach(() => setLanguage('it'));
+
+  it('writes durations and the sample night in English', () => {
+    setLanguage('en');
+    expect(formatHoursMinutes(352)).toBe('5h 52m');
+    expect(formatHoursMinutes(45)).toBe('45 min');
+    const sample = sonnoSample();
+    expect(sample.nights.map((n) => n.label)).toEqual(['Wed', 'Thu', 'Fri', 'Sat', 'Sun', 'Mon', 'Tue']);
+    expect(sample.signals.map((s) => s.label)).toEqual([
+      'Duration',
+      'Efficiency',
+      'Deep',
+      'REM',
+      'Awakenings',
+      'Regularity',
+      'Lowest heart rate',
+    ]);
+    expect(sample.signals[6].baselineText).toBe('Your average: 51 bpm');
+  });
+
+  it('switches back to Italian without reloading', () => {
+    setLanguage('en');
+    expect(formatHoursMinutes(352)).toBe('5h 52m');
+    setLanguage('it');
+    expect(formatHoursMinutes(352)).toBe('5 h 52');
+    expect(sonnoSample().nights[0].label).toBe('mer');
   });
 });

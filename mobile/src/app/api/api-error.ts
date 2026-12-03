@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { t } from '../i18n/i18n';
 
 /**
  * Perché una chiamata al backend non è andata a buon fine. Serve alla UI per dire cosa fare, non per mostrare
@@ -45,16 +46,7 @@ export function toApiError(error: unknown, registration = false): ApiError {
   return new ApiError('server');
 }
 
-const MESSAGES: Record<ApiErrorKind, string> = {
-  'not-configured': "Inserisci prima l'indirizzo del server.",
-  'not-paired': 'Collega questo telefono al server.',
-  offline: "Il server non risponde. Controlla l'indirizzo e che il telefono sia sulla rete di casa o su Tailscale.",
-  unauthorized: 'Accesso rifiutato. Controlla il segreto di registrazione, o collega di nuovo il telefono.',
-  rejected: 'Il server ha rifiutato la richiesta.',
-  disabled: 'Sul server la registrazione dei telefoni è disattivata: imposta il segreto nelle opzioni dell\'app.',
-  server: 'Il server ha avuto un problema. Riprova tra poco.',
-};
-
+/** What to do, in the current language (docs/adr/0054). */
 export function describeApiError(kind: ApiErrorKind): string {
-  return MESSAGES[kind];
+  return t(`api.error.${kind}`);
 }

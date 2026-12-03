@@ -1,3 +1,6 @@
+import type { CurveCard } from '../plugins/plugin.model';
+import { t } from '../i18n/i18n';
+
 /**
  * Il giro delle 24 ore (ADR 0020): il tubo della livella piegato a cerchio, mezzanotte in alto, senso orario.
  * Funzioni pure: gli orari sono minuti dopo la mezzanotte locale, anche negativi (23:40 prima di mezzanotte = −20).
@@ -18,6 +21,8 @@ export interface GiroData {
   sleep: DayRange | null;
   /** La finestra caffeina, solo con il plugin acceso. */
   caffeine: DayRange | null;
+  /** L'energia prevista di oggi, solo con il plugin acceso (docs/adr/0052). */
+  energy?: CurveCard | null;
   /** Adesso, in minuti dopo la mezzanotte locale. */
   nowMin: number;
 }
@@ -81,20 +86,101 @@ export function clockText(minutes: number): string {
 
 /** Descrizione per VoiceOver: il cerchio non si può leggere a colpo d'occhio, quindi si dice tutto a parole. */
 export function describeGiro(data: GiroData, centerText: string): string {
-  const parts: string[] = ['Giro delle 24 ore.'];
+  const parts: string[] = [t('livella.giro.title')];
   if (data.sleep) {
-    parts.push(`Sonno dalle ${clockText(data.sleep.startMin)} alle ${clockText(data.sleep.endMin)}.`);
+    parts.push(t('livella.giro.sleep', { start: clockText(data.sleep.startMin), end: clockText(data.sleep.endMin) }));
   }
   if (data.usual) {
-    parts.push(`Di solito dalle ${clockText(data.usual.startMin)} alle ${clockText(data.usual.endMin)}.`);
+    parts.push(t('livella.giro.usual', { start: clockText(data.usual.startMin), end: clockText(data.usual.endMin) }));
   }
   if (data.caffeine) {
-    parts.push(`Finestra della caffeina dalle ${clockText(data.caffeine.startMin)} alle ${clockText(data.caffeine.endMin)}.`);
+    parts.push(t('livella.giro.caffeine', { start: clockText(data.caffeine.startMin), end: clockText(data.caffeine.endMin) }));
   }
-  parts.push(`Adesso sono le ${clockText(data.nowMin)}.`, centerText);
+  if (data.energy) {
+    parts.push(energyDescription(data.energy));
+  }
+  parts.push(t('livella.giro.now', { time: clockText(data.nowMin) }), centerText);
   return parts.join(' ');
+}
+
+/**
+ * L'etichetta del calo, come la scrive il server nella lingua del dispositivo (docs/adr/0054): «Calo» in italiano,
+ * «Dip» in inglese.
+ */
+const DIP_LABELS: readonly string[] = ['calo', 'dip'];
+
+/** «Energia prevista dalle 07:00 alle 23:00: calo verso le 13:30, picco alle 16:15.» */
+export function energyDescription(curve: CurveCard): string {
+  const end = curve.fromMin + (curve.points.length - 1) * curve.stepMin;
+  const marks = [...curve.marks]
+    .sort((a, b) => a.min - b.min)
+    .map((m) =>
+      DIP_LABELS.includes(m.label.toLowerCase())
+        ? t('livella.giro.dip', { time: clockText(m.min) })
+        : t('livella.giro.mark', { label: m.label.toLowerCase(), time: clockText(m.min) }),
+    );
+  const range = { start: clockText(curve.fromMin), end: clockText(end) };
+  return marks.length ? t('livella.giro.energyMarks', { ...range, marks: marks.join(', ') }) : t('livella.giro.energy', range);
 }
 
 function round(value: number): number {
   return Math.round(value * 100) / 100;
+}
+
+/** Distanza dal centro del giro, nella griglia di 216 punti. */
+export function radiusOf(x: number, y: number): number {
+  return Math.hypot(x - GIRO_CENTER, y - GIRO_CENTER);
+}
+
+/** I tocchi da qui in fuori leggono l'anello; più dentro c'è il centro, che apre il Recupero. */
+export const READ_FROM_RADIUS = 66;
+
+/** L'orario di un punto del giro, arrotondato al quarto d'ora: 0:00 in alto, senso orario. */
+export function minutesAt(x: number, y: number): number {
+  const angle = Math.atan2(x - GIRO_CENTER, GIRO_CENTER - y);
+  return normalizeMinutes(Math.round((angle / (2 * Math.PI)) * (DAY_MINUTES / 15)) * 15);
+}
+
+/** L'orario sta nell'intervallo, anche quando l'intervallo attraversa la mezzanotte. */
+export function inRange(range: DayRange, minutes: number): boolean {
+  const start = normalizeMinutes(range.startMin);
+  const end = normalizeMinutes(range.endMin);
+  const m = normalizeMinutes(minutes);
+  return start <= end ? m >= start && m <= end : m >= start || m <= end;
+}
+
+/** Quello che il giro dice a un orario: l'ora e al massimo tre righe. */
+export interface GiroReading {
+  minutes: number;
+  time: string;
+  lines: string[];
+}
+
+/** Le righe del giro a un orario: energia prevista, sonno di stanotte, il tuo solito, finestra caffeina. */
+export function readingAt(data: GiroData, minutes: number): GiroReading {
+  const lines: string[] = [];
+  const curve = data.energy;
+  if (curve) {
+    const at = (m: number): number | null => {
+      const index = Math.round((m - curve.fromMin) / curve.stepMin);
+      return index < 0 || index >= curve.points.length ? null : curve.points[index];
+    };
+    // Una curva che passa la mezzanotte continua nelle prime ore dopo.
+    const value = at(minutes) ?? at(minutes + DAY_MINUTES);
+    if (value !== null) {
+      lines.push(t('livella.giro.read.energy', { value }));
+    }
+  }
+  if (data.sleep && inRange(data.sleep, minutes)) {
+    lines.push(t('livella.giro.read.sleep'));
+  } else if (data.usual && inRange(data.usual, minutes)) {
+    lines.push(t('livella.giro.read.usual'));
+  }
+  if (data.caffeine && inRange(data.caffeine, minutes)) {
+    lines.push(t('livella.giro.read.caffeine'));
+  }
+  if (lines.length === 0) {
+    lines.push(t('livella.giro.read.nothing'));
+  }
+  return { minutes, time: clockText(minutes), lines: lines.slice(0, 3) };
 }

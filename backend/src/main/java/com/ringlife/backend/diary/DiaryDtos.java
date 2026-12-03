@@ -7,8 +7,11 @@ public final class DiaryDtos {
 
     private DiaryDtos() {}
 
-    /** Una voce di caffeina, alcol o nota. `drink` per le bevande, `text` per le note. */
-    record Entry(String id, long ts, String kind, String drink, String text) {}
+    /**
+     * Una voce di caffeina, alcol, nota o energia. `drink` per le bevande, `text` per le note, `level` (1-5) per
+     * l'energia percepita (ADR 0052).
+     */
+    record Entry(String id, long ts, String kind, String drink, String text, Integer level) {}
 
     record IntensityPoint(long at, int value) {}
 

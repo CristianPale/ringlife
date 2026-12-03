@@ -1,3 +1,4 @@
+import { t } from '../i18n/i18n';
 import { Zone } from '../oggi/zone';
 import { SignalRow } from '../shared/signal-row.component';
 
@@ -42,15 +43,12 @@ export interface Verdict {
 /** Soglie come le zone dell'indice: 85 e 70. Descrive la giornata, non dà indicazioni mediche. */
 export function verdictFor(score: number): Verdict {
   if (score >= 85) {
-    return { title: 'Giornata tranquilla', detail: 'Lo stress è rimasto basso quasi tutto il giorno.' };
+    return { title: t('indici.stress.verdict.calm'), detail: t('indici.stress.verdict.calmDetail') };
   }
   if (score >= 70) {
-    return { title: 'Giornata nella norma', detail: 'Qualche momento di tensione, poi la giornata si è calmata.' };
+    return { title: t('indici.normalDay'), detail: t('indici.stress.verdict.normalDetail') };
   }
-  return {
-    title: 'Giornata tesa',
-    detail: 'Lo stress è stato alto per buona parte del giorno o non è calato la sera.',
-  };
+  return { title: t('indici.stress.verdict.tense'), detail: t('indici.stress.verdict.tenseDetail') };
 }
 
 /** Ore con almeno una misura, tra le 07:00 e le 23:00. */

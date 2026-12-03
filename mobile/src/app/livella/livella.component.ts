@@ -1,5 +1,6 @@
 import { Component, computed, input } from '@angular/core';
-import { Direction, STANDING_LABELS, livellaLayout, standingOf } from './livella';
+import { t } from '../i18n/i18n';
+import { Direction, livellaLayout, standingLabel, standingOf } from './livella';
 
 /** Estremi della fascia «il tuo solito», già scritti nella unità della metrica (66, 82). */
 export interface UsualLabels {
@@ -68,13 +69,14 @@ export interface UsualLabels {
       }
       @if (labels(); as l) {
         <text class="number" [attr.x]="layout().markLeft" y="31" text-anchor="middle">{{ l.low }}</text>
-        <text [attr.x]="width() / 2" y="31" text-anchor="middle">il tuo solito</text>
+        <text [attr.x]="width() / 2" y="31" text-anchor="middle">{{ t('livella.usual') }}</text>
         <text class="number" [attr.x]="layout().markRight" y="31" text-anchor="middle">{{ l.high }}</text>
       }
     </svg>
   `,
 })
 export class LivellaComponent {
+  protected readonly t = t;
   /** Scostamento dalla tua media, da −3 a 3. `null` in calibrazione. */
   readonly deviation = input.required<number | null>();
   readonly direction = input<Direction>('up');
@@ -92,7 +94,7 @@ export class LivellaComponent {
   });
   protected readonly ariaLabel = computed(() => {
     const standing = this.standing();
-    const base = standing === null ? 'In calibrazione' : STANDING_LABELS[standing];
+    const base = standing === null ? t('livella.calibrating') : standingLabel(standing);
     const extra = this.description();
     return extra ? `${base}, ${extra}` : base;
   });

@@ -37,10 +37,10 @@ class DeviceController {
             @RequestBody RegisterRequest request) {
         if (pairingSecret.isBlank()) {
             // Senza segreto configurato la registrazione e' spenta: non si finge che esista.
-            throw new ApiException(HttpStatus.NOT_FOUND, "Registrazione non disponibile");
+            throw new ApiException(HttpStatus.NOT_FOUND, "error.registrationOff");
         }
         if (secret == null || !sameSecret(secret, pairingSecret)) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "Segreto di registrazione non valido");
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "error.invalidPairingSecret");
         }
         String hardwareId = required(request.hardwareId(), "hardwareId");
         String model = required(request.model(), "model");
@@ -51,14 +51,14 @@ class DeviceController {
 
     private static String required(String value, String name) {
         if (value == null || value.isBlank()) {
-            throw ApiException.badRequest("Campo obbligatorio: " + name);
+            throw ApiException.badRequest("error.required", name);
         }
         return limit(value.trim(), name);
     }
 
     private static String limit(String value, String name) {
         if (value.length() > MAX_FIELD_LENGTH) {
-            throw ApiException.badRequest("Campo troppo lungo: " + name);
+            throw ApiException.badRequest("error.tooLong", name);
         }
         return value;
     }

@@ -1,5 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import { ACTIVE_HOUR_STEPS, activeHours } from './andamento.model';
+import { t } from '../i18n/i18n';
 
 const WIDTH = 340;
 const HEIGHT = 90;
@@ -60,8 +61,8 @@ export class HourlyStepsComponent {
       };
     }),
   );
-  protected readonly summary = computed(
-    () => `Passi ora per ora: ${activeHours(this.steps())} ore con almeno ${ACTIVE_HOUR_STEPS} passi su 24`,
+  protected readonly summary = computed(() =>
+    t('andamento.hourly.summary', { hours: activeHours(this.steps()), steps: ACTIVE_HOUR_STEPS }),
   );
 
   private yFor(value: number): number {

@@ -4,11 +4,14 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import org.springframework.stereotype.Component;
 
 import com.ringlife.backend.compute.Features;
 import com.ringlife.backend.compute.History.DayResults;
+import com.ringlife.backend.i18n.Language;
+import com.ringlife.backend.i18n.Texts;
 import com.ringlife.backend.plugin.PluginManifest.Field;
 
 /**
@@ -29,17 +32,17 @@ class CircadianPlugin implements Plugin {
     /** Variazione tra le notti da cui si suggerisce di tenere orari piu' fissi, in minuti. */
     static final int VARIATION_MINUTES = 60;
 
-    private final PluginManifest manifest = new PluginManifest(
+    private final Map<Language, PluginManifest> manifests = PluginManifest.byLanguage(t -> new PluginManifest(
             ID,
-            "Ritmo circadiano",
-            "Quanto il punto medio del tuo sonno è vicino all'obiettivo e quanto cambia da una notte all'altra.",
+            t.get("circadian.name"),
+            t.get("circadian.description"),
             "1",
-            List.of("Sonno degli ultimi 7 giorni"),
+            List.of(t.get("circadian.requires")),
             List.of(
-                    Field.time("bedtime", "Coricarsi abituale", "23:00"),
-                    Field.time("wakeTime", "Risveglio abituale", "07:00")),
+                    Field.time("bedtime", t.get("field.bedtime"), "23:00"),
+                    Field.time("wakeTime", t.get("field.wakeTime"), "07:00")),
             List.of(),
-            PluginManifest.WEEKLY);
+            PluginManifest.WEEKLY));
 
     @Override
     public String id() {
@@ -47,12 +50,13 @@ class CircadianPlugin implements Plugin {
     }
 
     @Override
-    public PluginManifest manifest() {
-        return manifest;
+    public PluginManifest manifest(Language language) {
+        return manifests.get(language);
     }
 
     @Override
     public PluginResult evaluate(PluginContext context, LocalDate day) {
+        Texts t = context.texts();
         int bedtime = Hhmm.minutes(context.timeConfig("bedtime"));
         int wake = Hhmm.minutes(context.timeConfig("wakeTime"));
         int duration = Math.floorMod(wake - bedtime, Hhmm.DAY_MINUTES);
@@ -68,10 +72,7 @@ class CircadianPlugin implements Plugin {
 
         if (diffs.size() < MIN_NIGHTS) {
             return new PluginResult(
-                    List.of(new Card.Text(
-                            "Ritmo circadiano",
-                            "Servono almeno " + MIN_NIGHTS + " notti con il sonno registrato nell'ultima settimana per valutare "
-                                    + "l'allineamento. Notti trovate: " + diffs.size() + ".")),
+                    List.of(new Card.Text(t.get("circadian.name"), t.get("circadian.few", MIN_NIGHTS, diffs.size()))),
                     List.of());
         }
 
@@ -86,32 +87,26 @@ class CircadianPlugin implements Plugin {
                 .ifPresent(d -> {
                     int value = d.scores().get("sleep_regularity");
                     cards.add(new Card.Score(
-                            "Regolarità del sonno", value, value >= 85 ? "ottimo" : value >= 70 ? "buono" : "attenzione",
-                            "L'indice dell'ultima notte registrata."));
+                            t.get("circadian.regularity"), value, value >= 85 ? "ottimo" : value >= 70 ? "buono" : "attenzione",
+                            t.get("circadian.regularity.caption")));
                 });
         cards.add(new Card.ListCard(
-                "Punto medio del sonno",
+                t.get("circadian.midpoint"),
                 List.of(
-                        new Card.Row("Media delle ultime notti", Hhmm.format(Math.round(target + mean))),
-                        new Card.Row("Obiettivo", Hhmm.format(Math.round(target))),
-                        new Card.Row("Scostamento", signed(shift) + " min"),
-                        new Card.Row("Variazione tra le notti", Math.round(variation) + " min"),
-                        new Card.Row("Notti valutate", String.valueOf(diffs.size())))));
+                        new Card.Row(t.get("circadian.midpoint.average"), Hhmm.format(Math.round(target + mean))),
+                        new Card.Row(t.get("circadian.midpoint.target"), Hhmm.format(Math.round(target))),
+                        new Card.Row(t.get("circadian.midpoint.shift"), signed(shift) + " min"),
+                        new Card.Row(t.get("circadian.midpoint.variation"), Math.round(variation) + " min"),
+                        new Card.Row(t.get("circadian.midpoint.nights"), String.valueOf(diffs.size())))));
 
         if (shift >= LATE_MINUTES) {
-            cards.add(new Card.Text(
-                    "Per anticipare il sonno",
-                    "Il punto medio del tuo sonno è in ritardo di " + shift + " minuti. Luce del mattino e un po' di movimento "
-                            + "appena sveglio possono aiutare a spostarlo prima."));
+            cards.add(new Card.Text(t.get("circadian.late.title"), t.get("circadian.late.body", shift)));
         }
         if (variation >= VARIATION_MINUTES) {
-            cards.add(new Card.Text(
-                    "Orari più fissi",
-                    "Il punto medio cambia di circa " + Math.round(variation) + " minuti da una notte all'altra. "
-                            + "Provare a svegliarti entro un'ora dallo stesso orario rende il ritmo più stabile."));
+            cards.add(new Card.Text(t.get("circadian.steady.title"), t.get("circadian.steady.body", Math.round(variation))));
         }
-        cards.add(new Card.Text(null, "Sono suggerimenti di abitudine con soglie iniziali, non consigli medici."));
-        return new PluginResult(cards, List.of(), List.of(), headline(shift));
+        cards.add(new Card.Text(null, t.get("circadian.note")));
+        return new PluginResult(cards, List.of(), List.of(), headline(shift, t));
     }
 
     /**
@@ -119,10 +114,14 @@ class CircadianPlugin implements Plugin {
      * shift that gets the advice card asks for a look.
      */
     static PluginResult.Headline headline(long shift) {
+        return headline(shift, Texts.IT);
+    }
+
+    static PluginResult.Headline headline(long shift, Texts t) {
         if (shift == 0) {
-            return PluginResult.Headline.of("In linea");
+            return PluginResult.Headline.of(t.get("circadian.headline.onTarget"));
         }
-        return PluginResult.Headline.of(signed(shift) + " min dall'obiettivo", shift >= LATE_MINUTES);
+        return PluginResult.Headline.of(t.get("circadian.headline.shift", signed(shift)), shift >= LATE_MINUTES);
     }
 
     private static String signed(long minutes) {

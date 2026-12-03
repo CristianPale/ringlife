@@ -1,19 +1,25 @@
-const TIME = new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
-const DAY = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long', timeZone: 'Europe/Rome' });
+import { dateFormat, t } from '../i18n/i18n';
+const TIME: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' };
+const DAY: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', timeZone: 'Europe/Rome' };
 const DAY_KEY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' });
+
+/** «alle 07:41», «ieri alle 22:10» o «il 3 novembre alle 22:10»: when, without «Sincronizzato». */
+export function syncedWhen(at: number, now: Date): string {
+  const when = new Date(at);
+  const time = dateFormat(TIME).format(when);
+  const key = DAY_KEY.format(when);
+  if (key === DAY_KEY.format(now)) {
+    return t('ring.when.today', { time });
+  }
+  if (key === DAY_KEY.format(new Date(now.getTime() - 24 * 60 * 60 * 1000))) {
+    return t('ring.when.yesterday', { time });
+  }
+  return t('ring.when.date', { date: dateFormat(DAY).format(when), time });
+}
 
 /** «Sincronizzato alle 07:41», «ieri alle 22:10» o «il 3 novembre alle 22:10». */
 export function syncedText(at: number, now: Date): string {
-  const when = new Date(at);
-  const time = TIME.format(when);
-  const key = DAY_KEY.format(when);
-  if (key === DAY_KEY.format(now)) {
-    return `Sincronizzato alle ${time}`;
-  }
-  if (key === DAY_KEY.format(new Date(now.getTime() - 24 * 60 * 60 * 1000))) {
-    return `Sincronizzato ieri alle ${time}`;
-  }
-  return `Sincronizzato il ${DAY.format(when)} alle ${time}`;
+  return t('ring.synced', { when: syncedWhen(at, now) });
 }
 
 /**
@@ -22,8 +28,7 @@ export function syncedText(at: number, now: Date): string {
  */
 export function serverNoteText(fetchedAt: number | null, now: Date): string {
   if (fetchedAt === null) {
-    return 'Server di casa non raggiungibile: nessun dato salvato sul telefono.';
+    return t('ring.serverNote.none');
   }
-  const when = syncedText(fetchedAt, now).replace(/^Sincronizzato /, '');
-  return `Server di casa non raggiungibile: dati scaricati ${when}.`;
+  return t('ring.serverNote.data', { when: syncedWhen(fetchedAt, now) });
 }

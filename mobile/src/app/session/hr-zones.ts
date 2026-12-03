@@ -1,4 +1,5 @@
 import { LiveSample } from './session.model';
+import { t } from '../i18n/i18n';
 
 /**
  * Zone del battito in percentuale del battito massimo stimato dall'età (docs/adr/0031). Sotto la zona 1 non si conta
@@ -7,19 +8,23 @@ import { LiveSample } from './session.model';
 export interface HrZone {
   /** 1-5. */
   zone: number;
-  name: string;
   /** Inizio della zona, frazione del battito massimo. */
   from: number;
   to: number;
 }
 
 export const HR_ZONES: readonly HrZone[] = [
-  { zone: 1, name: 'molto leggera', from: 0.5, to: 0.6 },
-  { zone: 2, name: 'leggera', from: 0.6, to: 0.7 },
-  { zone: 3, name: 'moderata', from: 0.7, to: 0.8 },
-  { zone: 4, name: 'intensa', from: 0.8, to: 0.9 },
-  { zone: 5, name: 'massima', from: 0.9, to: 1 },
+  { zone: 1, from: 0.5, to: 0.6 },
+  { zone: 2, from: 0.6, to: 0.7 },
+  { zone: 3, from: 0.7, to: 0.8 },
+  { zone: 4, from: 0.8, to: 0.9 },
+  { zone: 5, from: 0.9, to: 1 },
 ];
+
+/** Il nome di una zona, 1-5: «molto leggera» … «massima». */
+export function zoneName(zone: number): string {
+  return t(`session.zone.${zone}` as 'session.zone.1');
+}
 
 /** La zona di un battito: 0 sotto la zona 1, 5 anche sopra il massimo stimato. */
 export function zoneOf(bpm: number, maxHr: number): number {
@@ -36,7 +41,9 @@ export function zoneOf(bpm: number, maxHr: number): number {
 /** «Zona 3 · moderata, 70-80% del massimo» o «Sotto la zona 1». */
 export function zoneLabel(zone: number): string {
   const z = HR_ZONES[zone - 1];
-  return z ? `Zona ${z.zone} · ${z.name}, ${Math.round(z.from * 100)}-${Math.round(z.to * 100)}% del massimo` : 'Sotto la zona 1';
+  return z
+    ? t('session.zone.label', { zone: z.zone, name: zoneName(z.zone), from: Math.round(z.from * 100), to: Math.round(z.to * 100) })
+    : t('session.zone.below');
 }
 
 /** I battiti al minuto dove comincia ogni zona, per un battito massimo. */

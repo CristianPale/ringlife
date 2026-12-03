@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 import { formatElapsed } from '../session/session.model';
+import { t } from '../i18n/i18n';
 
 export interface HrPoint {
   /** Millisecondi dall'inizio della sessione. */
@@ -191,10 +192,14 @@ export class HrChartComponent {
   protected readonly description = computed(() => {
     const pts = this.points();
     if (pts.length === 0) {
-      return 'Battito: ancora nessun valore.';
+      return t('shared.hrChart.empty');
     }
     const values = pts.map((p) => p.bpm);
-    return `Battito in ${formatElapsed(pts[pts.length - 1].t)}: da ${Math.min(...values)} a ${Math.max(...values)} battiti al minuto.`;
+    return t('shared.hrChart.summary', {
+      elapsed: formatElapsed(pts[pts.length - 1].t),
+      min: Math.min(...values),
+      max: Math.max(...values),
+    });
   });
 
   protected pick(event: PointerEvent): void {

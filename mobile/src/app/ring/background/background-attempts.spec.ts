@@ -1,4 +1,5 @@
 import { describeAttempt, parseBackgroundAttempts, stageText } from './background-attempts';
+import { setLanguage } from '../../i18n/language';
 
 const NOW = new Date('2026-11-18T17:00:00Z');
 const at = (iso: string) => new Date(iso).getTime();
@@ -64,5 +65,26 @@ describe('background attempts', () => {
     expect(stageText('hrv:1')).toBe('alla variabilità del battito (HRV) di ieri');
     expect(stageText('sleep')).toBe('al sonno');
     expect(stageText('mystery')).toBe('');
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('describes the attempts in English', () => {
+      setLanguage('en');
+      const [partial, failed, saved] = parseBackgroundAttempts(
+        JSON.stringify([
+          { at: at('2026-11-17T23:00:00Z'), end: at('2026-11-17T23:00:14Z'), source: 'shortcut', outcome: 'saved', stage: '', done: 13, total: 13, chain: 'alerts' },
+          { at: at('2026-11-18T13:05:00Z'), end: at('2026-11-18T13:05:25Z'), source: 'background', outcome: 'time_limit', stage: 'hr:2', done: 5, total: 13 },
+          { at: at('2026-11-18T14:05:00Z'), end: at('2026-11-18T14:05:25Z'), source: 'night', outcome: 'partial', stage: 'connecting', done: 4, total: 13 },
+        ]),
+      );
+      expect(describeAttempt(saved, NOW)).toBe('today at 00:00 · Shortcuts · succeeded in 14 s, sent and alerts checked');
+      expect(describeAttempt(failed, NOW)).toBe(
+        'today at 14:05 · iOS · failed: time ran out, stopped at heart rate (2 days ago), 5 of 13 requests',
+      );
+      expect(describeAttempt(partial, NOW)).toBe('today at 15:05 · iOS, at night · partial: time ran out while connecting, kept 4 of 13 requests');
+      expect(stageText('bluetooth')).toBe('waiting for Bluetooth');
+    });
   });
 });

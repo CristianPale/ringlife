@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import com.ringlife.backend.alert.AlertCatalog.RuleConfig;
 import com.ringlife.backend.alert.AlertRules.Draft;
 import com.ringlife.backend.compute.History.DayResults;
+import com.ringlife.backend.i18n.Texts;
 
 /** The built-in alert rules (ADR 0045) on synthetic days: no real value anywhere. */
 class AlertRulesTest {
@@ -289,6 +290,33 @@ class AlertRulesTest {
         assertThat(draft.body()).isEqualTo("2.850 passi, sotto 4.000 per il terzo giorno di fila. Una breve passeggiata può aiutare.");
         AlertRules.Days broken = days(day(3).feature("steps", 4000), day(2).feature("steps", 3000), day(1).feature("steps", 2850));
         assertThat(run("steps-low", with("steps-low", null, null, null), TODAY.minusDays(1), broken)).isEmpty();
+    }
+
+    // --- English (ADR 0054) ---
+
+    @Test
+    void inEnglishTheRecoveryAndStepsAlertsAreEnglishWithBritishNumbers() {
+        Draft recovery = AlertRules.evaluate(AlertCatalog.byId("recovery-low").orElseThrow(), defaults("recovery-low"), TODAY,
+                        days(day(2).score("recovery", 68), day(1).score("recovery", 65), day(0).score("recovery", 62)), TODAY, ROME,
+                        Texts.EN)
+                .orElseThrow();
+        assertThat(recovery.title()).isEqualTo("Low Recovery for 3 days");
+        assertThat(recovery.body()).isEqualTo("62 out of 100, below 70 for the third day in a row. A lighter day and good sleep can help.");
+
+        AlertRules.Days low = days(day(3).feature("steps", 3900), day(2).feature("steps", 3000), day(1).feature("steps", 2850));
+        Draft steps = AlertRules.evaluate(AlertCatalog.byId("steps-low").orElseThrow(), with("steps-low", null, null, null),
+                        TODAY.minusDays(1), low, TODAY, ROME, Texts.EN)
+                .orElseThrow();
+        assertThat(steps.title()).isEqualTo("Few steps for 3 days");
+        assertThat(steps.body()).isEqualTo("2,850 steps, below 4,000 for the third day in a row. A short walk can help.");
+    }
+
+    @Test
+    void theCatalogueHasEnglishNamesAndDescriptions() {
+        for (AlertCatalog.Definition rule : AlertCatalog.ALL) {
+            assertThat(rule.name(Texts.EN)).isNotBlank().isNotEqualTo(rule.name(Texts.IT));
+            assertThat(rule.description(Texts.EN)).isNotBlank();
+        }
     }
 
     // --- texts ---

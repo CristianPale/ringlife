@@ -1,4 +1,5 @@
 import { Component, input } from '@angular/core';
+import { t } from '../i18n/i18n';
 import { ZoneBadgeComponent } from '../oggi/zone-badge.component';
 import { Zone } from '../oggi/zone';
 
@@ -33,7 +34,7 @@ export interface SignalRow {
           <span class="full-name">{{ signal().fullName }}</span>
         }
       </span>
-      <span class="signal-weight">pesa il {{ percent() }}%</span>
+      <span class="signal-weight">{{ t('shared.signal.weight', { percent: percent() }) }}</span>
     </div>
     <div class="signal-value">
       <span class="signal-number">{{ signal().valueText }}</span>
@@ -49,7 +50,7 @@ export interface SignalRow {
         aria-valuemin="0"
         aria-valuemax="100"
         [attr.aria-valuenow]="signal().score"
-        [attr.aria-label]="signal().label + ': ' + signal().score + ' su 100'"
+        [attr.aria-label]="t('shared.signal.score', { label: signal().label, score: signal().score })"
       >
         <span class="bar-fill" [style.width.%]="signal().score"></span>
         @if (showAverage()) {
@@ -65,6 +66,7 @@ export class SignalRowComponent {
   /** Segno sulla «tua media» (75). Si toglie dove il punteggio si misura contro un obiettivo e non contro la media. */
   readonly showAverage = input(true);
   readonly domain = input<'recupero' | 'sonno' | 'movimento' | 'stress'>('recupero');
+  protected readonly t = t;
 
   protected percent(): number {
     return Math.round(this.signal().weight * 100);

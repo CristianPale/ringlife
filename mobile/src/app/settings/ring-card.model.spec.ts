@@ -1,6 +1,7 @@
 import { RingDevice } from '../ring/ring-device.model';
 import { RingCardInput, describeRingCard, wearLabel } from './ring-card.model';
 import { DEFAULT_SETTINGS } from './settings.model';
+import { setLanguage } from '../i18n/language';
 
 const NOW = new Date('2026-11-18T08:00:00Z');
 const RING: RingDevice = {
@@ -77,5 +78,24 @@ describe('describeRingCard', () => {
   it('names the finger the ring is worn on', () => {
     expect(wearLabel({ hand: 'right', finger: 'ring' })).toBe('anulare destro');
     expect(wearLabel({ hand: 'left', finger: 'middle' })).toBe('medio sinistro');
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('describes the ring card in English', () => {
+      setLanguage('en');
+      expect(wearLabel({ hand: 'right', finger: 'ring' })).toBe('right ring finger');
+      const view = describeRingCard(input({ last: null }));
+      expect(view.status).toBe('Connected');
+      expect(view.rows.map((r) => r.label)).toEqual(['Firmware', 'Address (MAC)', 'Worn on']);
+      expect(view.rows[1].value).toBe("iPhone doesn't show it to apps");
+      expect(view.action).toEqual({ kind: 'disconnect', label: 'Disconnect' });
+      expect(describeRingCard(input({ device: null, last: null }))).toMatchObject({
+        title: 'No ring connected',
+        action: { kind: 'connect', label: 'Connect device' },
+      });
+      expect(describeRingCard(input({ demo: true })).title).toBe('Test ring');
+    });
   });
 });

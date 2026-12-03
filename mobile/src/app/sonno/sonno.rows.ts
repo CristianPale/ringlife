@@ -1,13 +1,16 @@
 import { Direction } from '../livella/livella';
 import { durationReading, measureWords, signedDegrees } from '../livella/measure';
 import { MeasureRowData } from '../shared/measure-row.component';
-import { SleepSegment, totalsByStage } from './sonno.model';
+import { SleepSegment, stageName, totalsByStage } from './sonno.model';
+import { formatDecimal, t, tp } from '../i18n/i18n';
 
 /** Scostamento dalla tua media di ogni misura, da −3 a 3. `null` o assente: senza media. */
 export type Deviations = Partial<Record<'deep' | 'rem' | 'light' | 'awake' | 'restingHr' | 'minHr' | 'hrv' | 'temp' | 'spo2', number | null>>;
 
-const LESS_OR_MORE = { below: 'Meno del solito', above: 'Più del solito' };
-const LOWER_OR_HIGHER = { below: 'Più bassa del solito', above: 'Più alta del solito' };
+// Funzioni, non costanti: la lingua può cambiare mentre l'app è aperta (docs/adr/0054).
+const lessOrMore = () => ({ below: t('sonno.row.less'), above: t('sonno.row.more') });
+const lowerOrHigher = () => ({ below: t('sonno.row.lowerF'), above: t('sonno.row.higherF') });
+const lowerOrHigherM = () => ({ below: t('sonno.row.lowerM'), above: t('sonno.row.higherM') });
 
 function row(
   id: string,
@@ -25,17 +28,18 @@ function row(
 /** Le quattro fasi della notte contro il tuo solito. Più profondo e più REM sono meglio, più veglia è peggio. */
 export function stageRows(segments: readonly SleepSegment[], awakenings: number, deviations: Deviations): MeasureRowData[] {
   const totals = totalsByStage(segments);
+  const usual = t('sonno.row.usual');
   return [
-    row('deep', 'Profondo', deviations.deep, 'up', 'Come al solito', LESS_OR_MORE, durationReading(totals.deep)),
-    row('rem', 'REM', deviations.rem, 'up', 'Come al solito', LESS_OR_MORE, durationReading(totals.rem)),
-    row('light', 'Leggero', deviations.light, 'neutral', 'Come al solito', LESS_OR_MORE, durationReading(totals.light)),
+    row('deep', stageName('deep'), deviations.deep, 'up', usual, lessOrMore(), durationReading(totals.deep)),
+    row('rem', stageName('rem'), deviations.rem, 'up', usual, lessOrMore(), durationReading(totals.rem)),
+    row('light', stageName('light'), deviations.light, 'neutral', usual, lessOrMore(), durationReading(totals.light)),
     row(
       'awake',
-      'Sveglio',
+      stageName('awake'),
       deviations.awake,
       'down',
-      awakenings === 1 ? '1 risveglio' : `${awakenings} risvegli`,
-      LESS_OR_MORE,
+      tp('sonno.row.awakenings', awakenings),
+      lessOrMore(),
       durationReading(totals.awake),
     ),
   ];
@@ -58,53 +62,53 @@ export function bodyRows(readings: BodyReadings, deviations: Deviations): Measur
   const rows: MeasureRowData[] = [];
   if (readings.restingHr !== undefined) {
     rows.push(
-      row('resting-hr', 'Battito a riposo', deviations.restingHr, 'down', 'Mediana della notte', { below: 'Più basso del solito', above: 'Più alto del solito' }, {
+      row('resting-hr', t('sonno.row.restingHr'), deviations.restingHr, 'down', t('sonno.row.restingHrSub'), lowerOrHigherM(), {
         value: String(Math.round(readings.restingHr)),
-        unit: 'battiti al minuto',
+        unit: t('sonno.unit.bpm'),
       }),
     );
   }
   if (readings.minHr !== undefined) {
     rows.push(
-      row('min-hr', 'Battito minimo', deviations.minHr, 'down', 'Il più basso della notte', { below: 'Più basso del solito', above: 'Più alto del solito' }, {
+      row('min-hr', t('sonno.row.minHr'), deviations.minHr, 'down', t('sonno.row.minHrSub'), lowerOrHigherM(), {
         value: String(Math.round(readings.minHr)),
-        unit: 'battiti al minuto',
+        unit: t('sonno.unit.bpm'),
       }),
     );
   }
   if (readings.hrv !== undefined) {
     rows.push(
-      row('hrv', 'Variabilità del battito (HRV)', deviations.hrv, 'up', 'Come al solito', LOWER_OR_HIGHER, {
+      row('hrv', t('sonno.row.hrv'), deviations.hrv, 'up', t('sonno.row.usual'), lowerOrHigher(), {
         value: String(Math.round(readings.hrv)),
-        unit: 'millisecondi',
+        unit: t('sonno.unit.ms'),
       }),
     );
   }
   if (readings.tempDeviation !== undefined) {
     rows.push(
-      row('temp', 'Temperatura', deviations.temp, 'neutral', 'Rispetto alla tua media', LOWER_OR_HIGHER, {
+      row('temp', t('sonno.row.temp'), deviations.temp, 'neutral', t('sonno.row.tempSub'), lowerOrHigher(), {
         value: signedDegrees(readings.tempDeviation),
-        unit: 'gradi',
+        unit: t('sonno.unit.degrees'),
       }),
     );
   }
   if (readings.tempDeviation === undefined && readings.tempNight !== undefined) {
     rows.push({
       id: 'temp',
-      label: 'Temperatura',
-      sub: 'Del dito: conta lo scostamento dalla tua media, dal 7º giorno',
+      label: t('sonno.row.temp'),
+      sub: t('sonno.row.tempNightSub'),
       tone: null,
       deviation: null,
       direction: 'neutral',
-      value: readings.tempNight.toFixed(1).replace('.', ','),
-      unit: 'gradi',
+      value: formatDecimal(readings.tempNight, 1),
+      unit: t('sonno.unit.degrees'),
     });
   }
   if (readings.spo2 !== undefined) {
     rows.push(
-      row('spo2', 'Ossigeno nel sangue (SpO2)', deviations.spo2, 'up', 'Media della notte', LOWER_OR_HIGHER, {
+      row('spo2', t('sonno.row.spo2'), deviations.spo2, 'up', t('sonno.row.spo2Sub'), lowerOrHigher(), {
         value: String(Math.round(readings.spo2)),
-        unit: 'per cento',
+        unit: t('sonno.unit.percent'),
       }),
     );
   }
@@ -118,21 +122,20 @@ export function nightSentence(
   wakeTime: string,
   stages: readonly MeasureRowData[],
 ): { text: string; tone?: 'peggio' | 'meglio' }[] {
-  const lead = { text: `${asleepText} di sonno, dalle ${bedTime} alle ${wakeTime}. ` };
+  const lead = { text: t('sonno.sentence.lead', { asleep: asleepText, bed: bedTime, wake: wakeTime }) };
   if (stages.every((s) => s.deviation === null)) {
     return [{ text: lead.text.trimEnd() }];
   }
   // Solo profondo e REM: sono le fasi che dicono qualcosa sul recupero.
   const candidates = stages.filter((s) => (s.id === 'deep' || s.id === 'rem') && s.deviation !== null && Math.abs(s.deviation) > 1.5);
   if (candidates.length === 0) {
-    return [lead, { text: 'Le fasi sono nel tuo solito.' }];
+    return [lead, { text: t('sonno.sentence.usual') }];
   }
   const worst = candidates.reduce((a, b) => (Math.abs(b.deviation!) > Math.abs(a.deviation!) ? b : a));
-  const name = worst.id === 'deep' ? 'profondo' : 'REM';
   return [
     lead,
-    { text: `Il sonno ${name} è ` },
-    { text: worst.deviation! < 0 ? 'sotto il tuo solito' : 'sopra il tuo solito', tone: worst.tone ?? undefined },
+    { text: worst.id === 'deep' ? t('sonno.sentence.deepIs') : t('sonno.sentence.remIs') },
+    { text: worst.deviation! < 0 ? t('sonno.sentence.below') : t('sonno.sentence.above'), tone: worst.tone ?? undefined },
     { text: '.' },
   ];
 }

@@ -4,11 +4,14 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.stereotype.Component;
 
 import com.ringlife.backend.compute.History.DayResults;
+import com.ringlife.backend.i18n.Language;
+import com.ringlife.backend.i18n.Texts;
 
 /**
  * Report settimanale: sonno, movimento e recupero degli ultimi 7 giorni finiti, a confronto con i 7 prima.
@@ -25,20 +28,21 @@ class WeeklyReportPlugin implements Plugin {
     /** Scostamento (punti) da cui la settimana merita un commento. */
     static final int NOTABLE_CHANGE = 8;
 
-    private record Index(String kind, String name) {}
+    /** An index and the key of its name in the texts. */
+    private record Index(String kind, String nameKey) {}
 
-    private static final List<Index> INDICES =
-            List.of(new Index("recovery", "Recupero"), new Index("sleep", "Sonno"), new Index("movement", "Movimento"));
+    private static final List<Index> INDICES = List.of(
+            new Index("recovery", "index.recovery"), new Index("sleep", "index.sleep"), new Index("movement", "index.movement"));
 
-    private final PluginManifest manifest = new PluginManifest(
+    private final Map<Language, PluginManifest> manifests = PluginManifest.byLanguage(t -> new PluginManifest(
             ID,
-            "Report settimanale",
-            "Sonno, movimento e recupero degli ultimi 7 giorni a confronto con la settimana prima.",
+            t.get("weekly.name"),
+            t.get("weekly.description"),
             "1",
-            List.of("Indici giornalieri"),
+            List.of(t.get("requires.dailyScores")),
             List.of(),
             List.of(),
-            PluginManifest.WEEKLY);
+            PluginManifest.WEEKLY));
 
     @Override
     public String id() {
@@ -46,12 +50,13 @@ class WeeklyReportPlugin implements Plugin {
     }
 
     @Override
-    public PluginManifest manifest() {
-        return manifest;
+    public PluginManifest manifest(Language language) {
+        return manifests.get(language);
     }
 
     @Override
     public PluginResult evaluate(PluginContext context, LocalDate day) {
+        Texts t = context.texts();
         LocalDate lastDay = day.minusDays(1);
         List<DayResults> days = context.history().days(context.deviceId(), day.minusDays(14), lastDay);
 
@@ -65,22 +70,23 @@ class WeeklyReportPlugin implements Plugin {
             }
             Optional<Double> before = average(days, index.kind(), lastDay.minusDays(13), lastDay.minusDays(7));
             int value = (int) Math.round(thisWeek.get());
-            cards.add(new Card.Score(index.name(), value, zone(value), caption(value, before)));
+            String name = t.get(index.nameKey());
+            cards.add(new Card.Score(name, value, zone(value), caption(value, before, t)));
             before.ifPresent(previous -> {
                 int change = value - (int) Math.round(previous);
-                changes.add(new Change(index.name(), change));
+                changes.add(new Change(name, change));
                 if (Math.abs(change) >= NOTABLE_CHANGE) {
                     insights.add(new PluginResult.Insight(
                             "info",
-                            index.name() + (change > 0 ? ": settimana migliore" : ": settimana più bassa"),
-                            "La media dei 7 giorni è " + value + ", " + signed(change) + " rispetto alla settimana prima."));
+                            t.get(change > 0 ? "weekly.better" : "weekly.lower", name),
+                            t.get("weekly.insight", value, signed(change))));
                 }
             });
         }
         if (cards.isEmpty()) {
             return PluginResult.EMPTY;
         }
-        return new PluginResult(cards, insights, List.of(), headline(changes));
+        return new PluginResult(cards, insights, List.of(), headline(changes, t));
     }
 
     /** The change of one index between this week and the one before, in points. */
@@ -91,6 +97,10 @@ class WeeklyReportPlugin implements Plugin {
      * drop asks for a look. Without a notable change "Settimana stabile"; with no week to compare, null.
      */
     static PluginResult.Headline headline(List<Change> changes) {
+        return headline(changes, Texts.IT);
+    }
+
+    static PluginResult.Headline headline(List<Change> changes, Texts t) {
         if (changes.isEmpty()) {
             return null;
         }
@@ -101,7 +111,7 @@ class WeeklyReportPlugin implements Plugin {
             }
         }
         if (Math.abs(largest.points()) < NOTABLE_CHANGE) {
-            return PluginResult.Headline.of("Settimana stabile");
+            return PluginResult.Headline.of(t.get("weekly.stable"));
         }
         return PluginResult.Headline.of(largest.name() + " " + signed(largest.points()), largest.points() < 0);
     }
@@ -119,14 +129,12 @@ class WeeklyReportPlugin implements Plugin {
         return Optional.of(values.stream().mapToInt(Integer::intValue).average().orElseThrow());
     }
 
-    private static String caption(int value, Optional<Double> before) {
+    private static String caption(int value, Optional<Double> before, Texts t) {
         if (before.isEmpty()) {
-            return "Media degli ultimi 7 giorni. Ancora pochi giorni nella settimana prima per un confronto.";
+            return t.get("weekly.caption.noCompare");
         }
         int change = value - (int) Math.round(before.get());
-        return change == 0
-                ? "Media degli ultimi 7 giorni, come la settimana prima."
-                : "Media degli ultimi 7 giorni, " + signed(change) + " rispetto alla settimana prima.";
+        return change == 0 ? t.get("weekly.caption.same") : t.get("weekly.caption.change", signed(change));
     }
 
     private static String signed(int change) {

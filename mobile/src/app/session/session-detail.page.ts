@@ -8,6 +8,7 @@ import { ZoneTimesComponent } from './zone-times.component';
 import { SessionHistoryService, sessionDate } from './session-history.service';
 import { formatElapsed, sessionName, sessionStats } from './session.model';
 import { activityLabel, recoveryText } from './training';
+import { t } from '../i18n/i18n';
 
 /** Il dettaglio di una sessione salvata: riepilogo e grafico con minuto e battito al tocco. */
 @Component({
@@ -18,7 +19,7 @@ import { activityLabel, recoveryText } from './training';
     <ion-header [translucent]="false">
       <ion-toolbar>
         <ion-buttons slot="start">
-          <ion-back-button defaultHref="/sessioni" text="" aria-label="Indietro allo storico"></ion-back-button>
+          <ion-back-button defaultHref="/sessioni" text="" [attr.aria-label]="t('session.backToHistory')"></ion-back-button>
         </ion-buttons>
       </ion-toolbar>
     </ion-header>
@@ -29,42 +30,42 @@ import { activityLabel, recoveryText } from './training';
           <p class="hint">{{ when() }}</p>
           <dl class="stats">
             @if (s.activity) {
-              <div><dt>Attività</dt><dd class="word">{{ activity(s.activity) }}</dd></div>
+              <div><dt>{{ t('session.activity') }}</dt><dd class="word">{{ activity(s.activity) }}</dd></div>
             }
-            <div><dt>Durata</dt><dd>{{ duration() }}</dd></div>
+            <div><dt>{{ t('session.duration') }}</dt><dd>{{ duration() }}</dd></div>
             @if (stats(); as st) {
               @if (s.mode === 'respirazione') {
-                <div><dt>Battito all'inizio</dt><dd>{{ st.start }}</dd></div>
-                <div><dt>Battito alla fine</dt><dd>{{ st.end }}</dd></div>
+                <div><dt>{{ t('session.hrStart') }}</dt><dd>{{ st.start }}</dd></div>
+                <div><dt>{{ t('session.hrEnd') }}</dt><dd>{{ st.end }}</dd></div>
               } @else {
-                <div><dt>Media</dt><dd>{{ st.avg }}</dd></div>
-                <div><dt>Minimo</dt><dd>{{ st.min }}</dd></div>
-                <div><dt>Massimo</dt><dd>{{ st.max }}</dd></div>
+                <div><dt>{{ t('session.avg') }}</dt><dd>{{ st.avg }}</dd></div>
+                <div><dt>{{ t('session.min') }}</dt><dd>{{ st.min }}</dd></div>
+                <div><dt>{{ t('session.max') }}</dt><dd>{{ st.max }}</dd></div>
                 @if (s.kcal !== undefined && s.kcal !== null) {
-                  <div><dt>Calorie, stima</dt><dd>{{ s.kcal }} <small>kcal</small></dd></div>
+                  <div><dt>{{ t('session.calories') }}</dt><dd>{{ s.kcal }} <small>kcal</small></dd></div>
                 }
               }
             }
           </dl>
           @if (s.recovery; as r) {
-            <p class="recovery"><strong>Recupero del battito.</strong> {{ recovery(r) }}</p>
+            <p class="recovery"><strong>{{ t('session.recoveryLabel') }}</strong> {{ recovery(r) }}</p>
           }
           <app-hr-chart [points]="s.samples" [interactive]="true"></app-hr-chart>
-          <p class="hint">Tocca o trascina sul grafico per leggere minuto e battito (battiti al minuto).</p>
+          <p class="hint">{{ t('session.chartHintBpm') }}</p>
           @if (s.mode === 'allenamento' && s.samples.length > 0) {
-            <h2>Tempo nelle zone</h2>
+            <h2>{{ t('session.zonesTitle') }}</h2>
             @if (maxHr(); as max) {
               <app-zone-times [samples]="s.samples" [maxHr]="max"></app-zone-times>
             } @else {
-              <p class="hint">Per le zone del battito serve l'anno di nascita, in Impostazioni › Profilo.</p>
+              <p class="hint">{{ t('session.needBirthYear') }}</p>
             }
           }
-          <button type="button" class="remove" (click)="remove()">Elimina questa sessione</button>
+          <button type="button" class="remove" (click)="remove()">{{ t('session.remove') }}</button>
         } @else {
-          <h1>Sessione non trovata</h1>
-          <p class="hint">Forse è stata eliminata.</p>
+          <h1>{{ t('session.notFound') }}</h1>
+          <p class="hint">{{ t('session.notFoundHint') }}</p>
         }
-        <p class="hint">RingLife non è un dispositivo medico.</p>
+        <p class="hint">{{ t('session.notMedical') }}</p>
       </main>
     </ion-content>
   `,
@@ -72,6 +73,7 @@ import { activityLabel, recoveryText } from './training';
 export class SessionDetailPage {
   private readonly history = inject(SessionHistoryService);
   private readonly router = inject(Router);
+  protected readonly t = t;
 
   /** Dalla rotta `/sessioni/:id`. */
   readonly id = input('');

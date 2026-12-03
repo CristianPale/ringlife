@@ -1,8 +1,11 @@
 /**
  * La Guida (docs/adr/0040): una pagina per ogni concetto dell'app, raggiungibile dall'elenco `/guida` e dai pulsanti
  * «i» accanto ai titoli (`InfoLinkComponent`). Testi in italiano semplice, coerenti con le formule di `docs/scores.md`:
- * se una formula cambia, cambia anche la sua pagina.
+ * se una formula cambia, cambia anche la sua pagina. La versione inglese sta in `guide.en.ts` (docs/adr/0054).
  */
+
+import { GUIDE_EN } from './guide.en';
+import { language } from '../i18n/language';
 
 export type GuideGroupId = 'indici' | 'misure' | 'sonno' | 'plugin' | 'app';
 
@@ -242,7 +245,7 @@ export const GUIDE = {
         paragraphs: [
           'La pelle del dito è più fredda del corpo e cambia con la stanza, le coperte e la posizione della mano. Per questo il valore in gradi non è quello di un termometro.',
           'Lo scostamento notturno invece è utile: un aumento di qualche decimo rispetto al tuo solito può accompagnare fatica o un malessere in arrivo. Pesa il 15% del Recupero.',
-          "L'anello la misura da solo ogni 30 minuti mentre lo porti. Nella pagina Temperatura, «Misura ora» ne fa una adesso, in circa 30 secondi. Le misure delle ultime 48 ore restano sul telefono.",
+          "L'anello non la registra da solo: RingLife gli fa fare una misura di circa 30 secondi dopo le letture con l'app aperta, al massimo ogni 30 minuti, e di notte in background, circa ogni ora e mezza dal tuo orario di coricarsi al risveglio, quando iOS lo permette. Queste misure vanno al server come le altre. «Misura ora», nella pagina Temperatura, ne fa una subito e resta sul telefono. Le misure delle ultime 48 ore si vedono anche senza server.",
         ],
       },
     ],
@@ -420,6 +423,23 @@ export const GUIDE = {
     ],
     related: ['registra', 'hrv', 'debito-sonno', 'regolarita'],
   },
+  'energia-prevista': {
+    group: 'plugin',
+    title: 'Energia prevista',
+    lead: "Come cambia la tua energia oggi, ora per ora, dal risveglio a quando ti corichi. È una stima, non una misura: l'anello non misura l'energia.",
+    sections: [
+      {
+        paragraphs: [
+          "La curva viene da un modello noto, a due processi. La pressione del sonno sale da svegli e scende dormendo: si calcola sulle tue ultime 7 notti, quindi un debito di sonno abbassa tutta la giornata. Il ritmo circadiano segue l'orario in cui dormi di solito: un calo nel primo pomeriggio e un picco nel tardo pomeriggio.",
+          'Tre correzioni: la prima ora dopo il risveglio è più bassa (inerzia), la caffeina segnata oggi alza la curva per qualche ora, un Recupero sopra o sotto la tua media la sposta un poco. Valori da 0 a 100, su una scala fissa: dopo una notte corta tutta la curva è più bassa.',
+          "Nel giro delle 24 ore l'energia è un arco dentro il cerchio, lungo le ore da sveglio: più il tratto è pieno, più energia. Sotto il giro una riga dice l'energia di adesso e il prossimo calo o picco.",
+          'Registra › Energia chiede come ti senti, da 1 a 5. La pagina del plugin confronta le tue risposte con la previsione: con abbastanza risposte il modello si potrà tarare su di te.',
+          "Prima del calo aiutano una pausa all'aperto, un po' di movimento o la respirazione guidata. La caffeina, meglio dentro la sua finestra.",
+        ],
+      },
+    ],
+    related: ['giro', 'finestra-caffeina', 'debito-sonno', 'registra'],
+  },
   'finestra-caffeina': {
     group: 'plugin',
     title: 'Finestra caffeina',
@@ -588,11 +608,12 @@ export const GUIDE = {
         paragraphs: [
           "Il cerchio è un orologio di 24 ore che gira in senso orario: mezzanotte in alto, mezzogiorno in basso. L'arco del sonno è la notte appena passata. La fascia «il tuo solito» è l'orario in cui dormi di solito.",
           "Se il plugin Finestra caffeina è acceso, un arco segna le ore della caffeina. Il punto «adesso» si muove con l'orologio del telefono.",
-          'Tocca il giro per aprire il dettaglio del Recupero.',
+          "Se il plugin Energia prevista è acceso, un arco dentro il cerchio segue l'energia del giorno: più il tratto è pieno, più energia. I due punti sono il calo e il picco.",
+          "Scorri il dito sull'anello: al centro compaiono l'ora e cosa c'è in quel punto, cioè energia prevista, sonno e finestra caffeina. Tocca il centro per aprire il dettaglio del Recupero.",
         ],
       },
     ],
-    related: ['recupero', 'finestra-caffeina'],
+    related: ['recupero', 'finestra-caffeina', 'energia-prevista'],
   },
   corpo: {
     group: 'app',
@@ -616,7 +637,7 @@ export const GUIDE = {
       {
         paragraphs: [
           "Ogni misura dura circa 30 secondi, l'HRV circa un minuto. Tieni la mano ferma e il telefono vicino. RingLife raccoglie fino a 6 valori, 9 per lo stress, e tiene quello di mezzo.",
-          "Le misure a comando restano sul telefono e non entrano negli indici: gli indici usano le misure che l'anello fa da solo, di giorno e di notte.",
+          "Le misure a comando restano sul telefono e non entrano negli indici: gli indici usano le misure che l'anello fa da solo, di giorno e di notte. La temperatura è l'eccezione: l'anello non la registra da solo, quindi RingLife la fa misurare dopo le letture e la manda al server.",
         ],
       },
     ],
@@ -733,16 +754,17 @@ export const GUIDE = {
   registra: {
     group: 'app',
     title: 'Registra e il diario',
-    lead: "Il pulsante Registra segna una cefalea, la caffeina, l'alcol o una nota. Tutto finisce nel Diario.",
+    lead: "Il pulsante Registra segna una cefalea, la caffeina, l'alcol, l'energia o una nota. Tutto finisce nel Diario.",
     sections: [
       {
         paragraphs: [
           "Registra si apre sull'intensità della cefalea: due tocchi e l'episodio è aperto. Finché è aperto, Oggi diventa «Episodio in corso», con colori più tenui.",
           'Caffeina e alcol servono ai plugin Emicrania e Finestra caffeina. La caffeina di tutti i giorni si segna da sola: si imposta in Impostazioni › Abitudini e nel Diario si toglie il giorno che salti.',
+          "Energia chiede come ti senti adesso, da 1 a 5: serve a confrontare l'Energia prevista con quello che senti davvero.",
         ],
       },
     ],
-    related: ['emicrania', 'finestra-caffeina'],
+    related: ['emicrania', 'finestra-caffeina', 'energia-prevista'],
   },
 } as const satisfies Record<string, GuideTopic>;
 
@@ -751,6 +773,7 @@ export type GuideTopicId = keyof typeof GUIDE;
 /** La pagina della Guida di un plugin, per id del plugin (`settings.model.ts`, `PLUGIN_IDS`, e i plugin del server). */
 export const PLUGIN_GUIDE: Readonly<Record<string, GuideTopicId>> = {
   migraine: 'emicrania',
+  energy: 'energia-prevista',
   'caffeine-window': 'finestra-caffeina',
   circadian: 'ritmo-circadiano',
   'social-jetlag': 'jet-lag-sociale',
@@ -759,15 +782,20 @@ export const PLUGIN_GUIDE: Readonly<Record<string, GuideTopicId>> = {
   training: 'allenamento',
 };
 
+/** The pages in the current language. A signal read: callers inside a `computed` or a template follow the changes. */
+function pages(): Readonly<Record<string, GuideTopic>> {
+  return language() === 'en' ? GUIDE_EN : GUIDE;
+}
+
 export function guideTopic(id: string): (GuideTopic & { id: GuideTopicId }) | null {
-  return Object.hasOwn(GUIDE, id)
-    ? { id: id as GuideTopicId, ...(GUIDE as Record<string, GuideTopic>)[id] }
-    : null;
+  const all = pages();
+  return Object.hasOwn(all, id) ? { id: id as GuideTopicId, ...all[id] } : null;
 }
 
 /** Le pagine di un gruppo, nell'ordine in cui sono scritte. */
 export function guideGroup(group: GuideGroupId): (GuideTopic & { id: GuideTopicId })[] {
+  const all = pages();
   return (Object.keys(GUIDE) as GuideTopicId[])
-    .map((id) => ({ id, ...(GUIDE as Record<string, GuideTopic>)[id] }))
+    .map((id) => ({ id, ...all[id] }))
     .filter((topic) => topic.group === group);
 }

@@ -142,6 +142,17 @@ class ApnsSenderTest {
     }
 
     @Test
+    void theFallbackTextInClearFollowsTheMessage() {
+        Message english = new Message("Few steps for 3 days", "2,000 steps, below 3,000.", "/indici/movimento", List.of("event-one"), false,
+                "RingLife alert");
+        assertThat(sender().send(registration("production"), english).result()).isEqualTo(Result.SENT);
+        JsonNode aps = JSON.readTree((String) seen.get("body")).get("aps");
+        assertThat(aps.get("alert").get("title").asString()).isEqualTo("RingLife");
+        assertThat(aps.get("alert").get("body").asString()).isEqualTo("RingLife alert");
+        assertThat((String) seen.get("body")).doesNotContain("steps");
+    }
+
+    @Test
     void importantAsksForTheTimeSensitiveLevel() {
         sender().send(registration("sandbox"), message(true));
         assertThat(JSON.readTree((String) seen.get("body")).get("aps").get("interruption-level").asString()).isEqualTo("time-sensitive");

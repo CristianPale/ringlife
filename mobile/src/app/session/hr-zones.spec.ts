@@ -1,4 +1,5 @@
 import { MAX_SAMPLE_GAP_MS, timeInZones, zoneBounds, zoneLabel, zoneOf } from './hr-zones';
+import { setLanguage } from '../i18n/language';
 
 describe('hr zones', () => {
   it('puts a heart rate in its zone as a share of the maximum', () => {
@@ -29,5 +30,15 @@ describe('hr zones', () => {
     expect(totals[5]).toBe(MAX_SAMPLE_GAP_MS);
     expect(totals[1]).toBe(1_000);
     expect(timeInZones([], 200)).toEqual([0, 0, 0, 0, 0, 0]);
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('names a zone in English', () => {
+      setLanguage('en');
+      expect(zoneLabel(3)).toBe('Zone 3 · moderate, 70-80% of maximum');
+      expect(zoneLabel(0)).toBe('Below zone 1');
+    });
   });
 });

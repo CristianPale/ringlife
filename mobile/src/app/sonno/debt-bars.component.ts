@@ -1,5 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import { NightSleep, formatHoursMinutes } from './sonno.model';
+import { t } from '../i18n/i18n';
 
 const WIDTH = 342;
 const BAR_WIDTH = 30;
@@ -72,7 +73,7 @@ export class DebtBarsComponent {
     return (BASE - TOP) / longest;
   });
   protected readonly goalY = computed(() => round(BASE - this.goalMin() * this.pxPerMin()));
-  protected readonly goalLabel = computed(() => `${Math.round(this.goalMin() / 60)} h`);
+  protected readonly goalLabel = computed(() => t('sonno.debt.goal', { hours: Math.round(this.goalMin() / 60) }));
   protected readonly bars = computed(() => {
     const nights = this.nights();
     return nights.map((night, index) => {
@@ -90,8 +91,8 @@ export class DebtBarsComponent {
     const nights = this.nights();
     const last = nights.at(-1)?.minutes;
     return (
-      `Ore di sonno delle ultime ${nights.length} notti rispetto all'obiettivo di ${formatHoursMinutes(this.goalMin())}.` +
-      (typeof last === 'number' ? ` Stanotte ${formatHoursMinutes(last)}.` : '')
+      t('sonno.debt.description', { count: nights.length, goal: formatHoursMinutes(this.goalMin()) }) +
+      (typeof last === 'number' ? t('sonno.debt.tonight', { time: formatHoursMinutes(last) }) : '')
     );
   });
 }

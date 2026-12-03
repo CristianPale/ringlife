@@ -31,8 +31,12 @@ import { PluginCardComponent } from '../plugins/plugin-card.component';
 import { PluginCard } from '../plugins/plugin.model';
 import { PluginGroup, PluginsService } from '../plugins/plugins.service';
 import { GuideTopicId, PLUGIN_GUIDE } from '../guida/guide';
+import { dateFormat, locale, t, tp } from '../i18n/i18n';
 
-const PERIOD_OPTIONS: readonly ChipOption[] = PERIODS.map((p) => ({ code: String(p), label: `${p} giorni` }));
+/** Le scelte del periodo, nella lingua di adesso (docs/adr/0054). */
+function periodOptions(): readonly ChipOption[] {
+  return PERIODS.map((p) => ({ code: String(p), label: t('andamento.period', { days: p }) }));
+}
 
 type Domain = 'recupero' | 'sonno' | 'movimento' | 'stress';
 
@@ -53,7 +57,7 @@ interface ChartMetric {
 const DAY_KEY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' });
 
 function formatDay(date: Date): string {
-  return new Intl.DateTimeFormat('it-IT', {
+  return dateFormat({
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -61,8 +65,9 @@ function formatDay(date: Date): string {
   }).format(date);
 }
 
-function deltaWord(delta: number, more: string, less: string): string {
-  return delta > 0 ? more : less;
+/** «12 min in più», «3 punti in meno»: la quantità è già scritta, senza segno. */
+function deltaText(delta: number, amount: string): string {
+  return delta > 0 ? t('andamento.compare.more', { amount }) : t('andamento.compare.less', { amount });
 }
 
 /**
@@ -82,16 +87,16 @@ function deltaWord(delta: number, more: string, less: string): string {
       @if (hasData()) {
       <main class="page">
         <header class="header">
-          <h1 class="title">Andamento</h1>
+          <h1 class="title">{{ t('tabs.andamento') }}</h1>
           @if (data().source === 'esempio') {
-            <p class="sample-note">Dati d'esempio. Collega il telefono a un server in Impostazioni per vedere i tuoi.</p>
+            <p class="sample-note">{{ t('andamento.sampleNote') }}</p>
           }
         </header>
 
         <app-chip-group
           variant="segment"
-          label="Periodo"
-          [options]="periodOptions"
+          [label]="t('andamento.periodLabel')"
+          [options]="periodOptions()"
           [selected]="[selectedCode()]"
           (changed)="setPeriod($event)"
         ></app-chip-group>
@@ -125,10 +130,9 @@ function deltaWord(delta: number, more: string, less: string): string {
         </section>
 
         <section aria-labelledby="fascia">
-          <h2 id="fascia" class="section-title">Ultimi {{ period() }} giorni</h2>
+          <h2 id="fascia" class="section-title">{{ t('andamento.lastDays', { days: period() }) }}</h2>
           <p class="legend">
-            La banda grigia è la tua fascia normale, calcolata sugli ultimi {{ baselineDays }} giorni. La linea
-            tratteggiata è la tua media.
+            {{ t('andamento.legend', { days: baselineDays }) }}
           </p>
           <div class="charts">
             @for (metric of metrics(); track metric.id) {
@@ -149,7 +153,7 @@ function deltaWord(delta: number, more: string, less: string): string {
                         <path d="M5 12l4 4 10-10"></path>
                       }
                     </svg>
-                    {{ metric.outside ? 'Fuori fascia' : 'In fascia' }}
+                    {{ metric.outside ? t('andamento.outside') : t('andamento.inside') }}
                   </span>
                 </div>
                 <p class="chart-value">
@@ -170,14 +174,14 @@ function deltaWord(delta: number, more: string, less: string): string {
                 ></app-band-chart>
                 <p class="chart-help">{{ metric.help }}</p>
                 <details class="days">
-                  <summary>Valori giorno per giorno</summary>
+                  <summary>{{ t('andamento.daysTable') }}</summary>
                   <table>
-                    <caption class="sr-only">{{ metric.title }}, ultimi {{ period() }} giorni</caption>
+                    <caption class="sr-only">{{ t('andamento.daysCaption', { title: metric.title, days: period() }) }}</caption>
                     <thead>
                       <tr>
-                        <th scope="col">Giorno</th>
-                        <th scope="col">Valore</th>
-                        <th scope="col">Fascia</th>
+                        <th scope="col">{{ t('andamento.col.day') }}</th>
+                        <th scope="col">{{ t('andamento.col.value') }}</th>
+                        <th scope="col">{{ t('andamento.col.band') }}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -185,7 +189,7 @@ function deltaWord(delta: number, more: string, less: string): string {
                         <tr>
                           <th scope="row">{{ row.label }}</th>
                           <td>{{ row.value }}</td>
-                          <td>{{ row.outside ? 'Fuori' : 'In fascia' }}</td>
+                          <td>{{ row.outside ? t('andamento.outsideShort') : t('andamento.inside') }}</td>
                         </tr>
                       }
                     </tbody>
@@ -194,11 +198,11 @@ function deltaWord(delta: number, more: string, less: string): string {
               </article>
             }
           </div>
-          <p class="note">Un cerchio ambra vuoto indica un valore fuori dalla tua fascia normale. Tocca un punto per leggere quel giorno.</p>
+          <p class="note">{{ t('andamento.chartsNote') }}</p>
         </section>
 
         <section aria-labelledby="cuore">
-          <h2 id="cuore" class="section-title">Età cardio <app-info topic="eta-cardio"></app-info></h2>
+          <h2 id="cuore" class="section-title">{{ t('andamento.cardio.title') }} <app-info topic="eta-cardio"></app-info></h2>
           <article class="chart-card cardio">
             @switch (cardio().kind) {
               @case ('ok') {
@@ -213,30 +217,28 @@ function deltaWord(delta: number, more: string, less: string): string {
                       <dd>{{ c.vo2max }} ml/kg/min</dd>
                     </div>
                     <div>
-                      <dt>Battito a riposo, mediana di {{ c.nights }} notti</dt>
+                      <dt>{{ t('andamento.cardio.restingHr', { nights: c.nights }) }}</dt>
                       <dd>{{ c.restingHr }} bpm</dd>
                     </div>
                     <div>
-                      <dt>Battito massimo stimato dall'età</dt>
+                      <dt>{{ t('andamento.cardio.maxHr') }}</dt>
                       <dd>{{ c.maxHr }} bpm</dd>
                     </div>
                   </dl>
                   <p class="chart-help">{{ glossary['cardio-age'].help }} {{ glossary.vo2max.help }}</p>
                   <p class="chart-help">
-                    Stima grezza da età e battito a riposo, non un test da sforzo. Il battito di notte è più basso di quello
-                    da sveglio, quindi la stima tende a essere ottimista. bpm sono i battiti al minuto.
+                    {{ t('andamento.cardio.note') }}
                   </p>
                 }
               }
               @case ('no-birth-year') {
                 <p class="chart-help">
-                  Per stimarla serve l'anno di nascita, in Impostazioni › Profilo. Resta sul tuo telefono.
+                  {{ t('andamento.cardio.noBirthYear') }}
                 </p>
               }
               @case ('few-nights') {
                 <p class="chart-help">
-                  Servono almeno {{ minNights }} notti con il battito a riposo nelle ultime due settimane. Notti trovate:
-                  {{ fewNights() }}.
+                  {{ t('andamento.cardio.fewNights', { min: minNights, found: fewNights() }) }}
                 </p>
               }
             }
@@ -244,15 +246,15 @@ function deltaWord(delta: number, more: string, less: string): string {
         </section>
 
         <section aria-labelledby="ieri">
-          <h2 id="ieri" class="section-title">Movimento di ieri</h2>
+          <h2 id="ieri" class="section-title">{{ t('andamento.yesterday.title') }}</h2>
           <article class="chart-card" data-domain="movimento">
             <p class="chart-value">
-              <strong>{{ stepsYesterday() }} passi</strong>
-              <span> · {{ activeHoursYesterday() }} ore attive su 24</span>
+              <strong>{{ t('andamento.yesterday.steps', { steps: stepsYesterday() }) }}</strong>
+              <span> · {{ t('andamento.yesterday.activeHours', { hours: activeHoursYesterday() }) }}</span>
             </p>
             <app-hourly-steps [steps]="data().stepsYesterdayByHour"></app-hourly-steps>
             <p class="chart-help">
-              Un'ora è attiva se contiene almeno 250 passi. La linea tratteggiata mostra quella soglia.
+              {{ t('andamento.yesterday.help') }}
             </p>
           </article>
         </section>
@@ -260,7 +262,7 @@ function deltaWord(delta: number, more: string, less: string): string {
         @if (weekly().length > 0) {
           <!-- I plugin che cambiano a settimana (docs/adr/0041): le card complete, non solo la sintesi. -->
           <section aria-labelledby="settimane">
-            <h2 id="settimane" class="section-title">Le tue settimane</h2>
+            <h2 id="settimane" class="section-title">{{ t('andamento.weeks') }}</h2>
             @for (group of weekly(); track group.id) {
               <div class="plugin-group" role="group" [attr.aria-label]="group.name">
                 <div class="plugin-head">
@@ -270,8 +272,8 @@ function deltaWord(delta: number, more: string, less: string): string {
                       <app-info [topic]="topic"></app-info>
                     }
                   </h3>
-                  <a class="plugin-details" [routerLink]="'/plugin/' + group.id" [attr.aria-label]="'Dettagli di ' + group.name">
-                    Dettagli
+                  <a class="plugin-details" [routerLink]="'/plugin/' + group.id" [attr.aria-label]="t('andamento.detailsOf', { name: group.name })">
+                    {{ t('andamento.details') }}
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
                   </a>
                 </div>
@@ -283,15 +285,16 @@ function deltaWord(delta: number, more: string, less: string): string {
           </section>
         }
 
-        <p class="disclaimer">RingLife non è un dispositivo medico. Stime e suggerimenti non sono diagnosi.</p>
+        <p class="disclaimer">{{ t('andamento.disclaimer') }}</p>
       </main>
       } @else {
-        <app-no-data title="Andamento"></app-no-data>
+        <app-no-data [title]="t('tabs.andamento')"></app-no-data>
       }
     </ion-content>
   `,
 })
 export class AndamentoPage {
+  protected readonly t = t;
   private readonly plugins = inject(PluginsService);
   /** I plugin settimanali accesi, con le loro card (docs/adr/0041). */
   protected readonly weekly = this.plugins.weeklyGroups;
@@ -329,17 +332,25 @@ export class AndamentoPage {
     }
     const e = result.estimate;
     const ageText =
-      e.cardioAge <= CARDIO_AGE_MIN ? `${CARDIO_AGE_MIN} anni o meno` : e.cardioAge >= CARDIO_AGE_MAX ? `${CARDIO_AGE_MAX} anni o più` : `${e.cardioAge} anni`;
+      e.cardioAge <= CARDIO_AGE_MIN
+        ? t('andamento.cardio.ageOrLess', { age: CARDIO_AGE_MIN })
+        : e.cardioAge >= CARDIO_AGE_MAX
+          ? t('andamento.cardio.ageOrMore', { age: CARDIO_AGE_MAX })
+          : tp('andamento.cardio.age', e.cardioAge);
     const diff = e.cardioAge - e.age;
-    const years = (n: number) => `${n} ${n === 1 ? 'anno' : 'anni'}`;
+    const years = tp('andamento.cardio.age', Math.abs(diff));
     // Al limite della tabella la differenza vera può essere più grande: si dice «almeno».
-    const atLimit = e.cardioAge <= CARDIO_AGE_MIN || e.cardioAge >= CARDIO_AGE_MAX ? 'almeno ' : '';
+    const atLimit = e.cardioAge <= CARDIO_AGE_MIN || e.cardioAge >= CARDIO_AGE_MAX;
     const compare =
-      diff === 0 ? 'come la tua età' : diff < 0 ? `${atLimit}${years(-diff)} meno della tua età` : `${atLimit}${years(diff)} più della tua età`;
+      diff === 0
+        ? t('andamento.cardio.same')
+        : diff < 0
+          ? t(atLimit ? 'andamento.cardio.youngerAtLimit' : 'andamento.cardio.younger', { years })
+          : t(atLimit ? 'andamento.cardio.olderAtLimit' : 'andamento.cardio.older', { years });
     return {
       ageText,
       compare,
-      vo2max: e.vo2max.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
+      vo2max: e.vo2max.toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
       restingHr: e.restingHr,
       nights: e.nights,
       maxHr: e.maxHr,
@@ -348,16 +359,14 @@ export class AndamentoPage {
   /** Il server non ha ancora questo risultato: la pagina dice «nessun dato», mai l'esempio. */
   protected readonly hasData = computed(() => this.source() !== null);
   protected readonly data = computed(() => this.source()!);
-  protected readonly periodOptions = PERIOD_OPTIONS;
+  protected readonly periodOptions = computed(() => periodOptions());
   protected readonly baselineDays = BASELINE_DAYS;
 
   protected readonly period = signal<Period>(30);
   protected readonly selectedCode = computed(() => String(this.period()));
 
   protected readonly comparisonTitle = computed(() =>
-    this.period() === 7
-      ? 'Questa settimana contro la precedente'
-      : `Gli ultimi ${this.period()} giorni contro i ${this.period()} precedenti`,
+    this.period() === 7 ? t('andamento.compare.week') : t('andamento.compare.days', { days: this.period() }),
   );
 
   protected readonly comparison = computed(() => {
@@ -377,13 +386,10 @@ export class AndamentoPage {
       const diff = Math.round(sleep.delta);
       cards.push({
         id: 'sleep',
-        label: 'Sonno medio',
+        label: t('andamento.compare.sleep'),
         domain: 'sonno',
         value: formatHoursMinutes(sleep.current),
-        delta:
-          diff === 0
-            ? 'come il periodo precedente'
-            : `${formatHoursMinutes(Math.abs(diff))} ${deltaWord(diff, 'in più', 'in meno')}`,
+        delta: diff === 0 ? t('andamento.compare.same') : deltaText(diff, formatHoursMinutes(Math.abs(diff))),
         direction: diff === 0 ? 'same' : diff > 0 ? 'up' : 'down',
       });
     }
@@ -393,13 +399,10 @@ export class AndamentoPage {
       const diff = Math.round(recovery.delta);
       cards.push({
         id: 'recovery',
-        label: 'Recupero medio',
+        label: t('andamento.compare.recovery'),
         domain: 'recupero',
         value: String(Math.round(recovery.current)),
-        delta:
-          diff === 0
-            ? 'come il periodo precedente'
-            : `${Math.abs(diff)} ${Math.abs(diff) === 1 ? 'punto' : 'punti'} ${deltaWord(diff, 'in più', 'in meno')}`,
+        delta: diff === 0 ? t('andamento.compare.same') : deltaText(diff, tp('andamento.compare.points', Math.abs(diff))),
         direction: diff === 0 ? 'same' : diff > 0 ? 'up' : 'down',
       });
     }
@@ -409,13 +412,10 @@ export class AndamentoPage {
       const diff = Math.round(steps.delta);
       cards.push({
         id: 'steps',
-        label: 'Passi al giorno',
+        label: t('andamento.compare.steps'),
         domain: 'movimento',
         value: formatThousands(Math.round(steps.current)),
-        delta:
-          diff === 0
-            ? 'come il periodo precedente'
-            : `${formatThousands(Math.abs(diff))} ${deltaWord(diff, 'in più', 'in meno')}`,
+        delta: diff === 0 ? t('andamento.compare.same') : deltaText(diff, formatThousands(Math.abs(diff))),
         direction: diff === 0 ? 'same' : diff > 0 ? 'up' : 'down',
       });
     }
@@ -425,10 +425,10 @@ export class AndamentoPage {
       const diff = headaches.current - headaches.previous;
       cards.push({
         id: 'headaches',
-        label: 'Episodi di cefalea',
+        label: t('andamento.compare.headaches'),
         domain: 'stress',
         value: String(headaches.current),
-        delta: diff === 0 ? 'come il periodo precedente' : `${Math.abs(diff)} ${deltaWord(diff, 'in più', 'in meno')}`,
+        delta: diff === 0 ? t('andamento.compare.same') : deltaText(diff, String(Math.abs(diff))),
         direction: diff === 0 ? 'same' : diff > 0 ? 'up' : 'down',
       });
     }
@@ -438,28 +438,28 @@ export class AndamentoPage {
   private readonly chartMetrics = computed<readonly ChartMetric[]>(() => [
     {
       id: 'hrv',
-      title: 'HRV notturna',
+      title: t('andamento.metric.hrv'),
       fullName: GLOSSARY.hrv.fullName,
       help: GLOSSARY.hrv.help,
       domain: 'recupero',
       target: 'recupero',
       values: this.data().hrv,
       format: (v) => `${Math.round(v)} ms`,
-      baseline: (avg) => `media ${avg}`,
+      baseline: (avg) => t('andamento.metric.average', { value: avg }),
     },
     {
       id: 'rhr',
-      title: 'Battito a riposo',
+      title: t('andamento.metric.rhr'),
       help: GLOSSARY['hr-riposo'].help,
       domain: 'recupero',
       target: 'recupero',
       values: this.data().restingHr,
       format: (v) => `${Math.round(v)} bpm`,
-      baseline: (avg) => `media ${avg}`,
+      baseline: (avg) => t('andamento.metric.average', { value: avg }),
     },
     {
       id: 'temp',
-      title: 'Temperatura notturna',
+      title: t('andamento.metric.temp'),
       help: GLOSSARY.temperatura.help,
       domain: 'recupero',
       target: 'recupero',
@@ -468,13 +468,13 @@ export class AndamentoPage {
     },
     {
       id: 'sleep',
-      title: 'Durata del sonno',
+      title: t('andamento.metric.sleep'),
       help: GLOSSARY['sleep-duration'].help,
       domain: 'sonno',
       target: 'sonno',
       values: this.data().sleepMinutes,
       format: (v) => formatHoursMinutes(v),
-      baseline: (avg) => `media ${avg}`,
+      baseline: (avg) => t('andamento.metric.average', { value: avg }),
     },
   ]);
 

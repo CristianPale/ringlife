@@ -1,4 +1,5 @@
 import { Component, input } from '@angular/core';
+import { t } from '../i18n/i18n';
 
 /**
  * Pagina senza dati ancora: il telefono è collegato a un server, ma il server non ha ancora calcolato questo risultato.
@@ -30,12 +31,14 @@ import { Component, input } from '@angular/core';
   ],
   template: `
     <h1>{{ title() }}</h1>
-    <p>{{ lead() }}</p>
-    <p>{{ hint() }}</p>
+    <p>{{ lead() ?? t('shared.noData.lead') }}</p>
+    <p>{{ hint() ?? t('shared.noData.hint') }}</p>
   `,
 })
 export class NoDataComponent {
   readonly title = input('');
-  readonly lead = input('Nessun dato ancora.');
-  readonly hint = input('Compare dopo la prossima sincronizzazione dell\'anello, quando il server ha calcolato il risultato.');
+  /** `null`: the default text, in the current language. */
+  readonly lead = input<string | null>(null);
+  readonly hint = input<string | null>(null);
+  protected readonly t = t;
 }

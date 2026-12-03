@@ -1,3 +1,4 @@
+import { t } from '../i18n/i18n';
 import { SignalRow } from '../shared/signal-row.component';
 import { zoneForScore } from '../oggi/zone';
 import { ACTIVE_HOUR_STEPS, activeHours } from '../andamento/andamento.model';
@@ -123,31 +124,31 @@ export function evaluateMovementDay(
   const signals = [
     row(
       'move-steps',
-      'Passi',
+      t('indici.move.steps'),
       stepsScore(input.steps, input.stepsGoal),
       formatThousands(input.steps),
-      `Il tuo obiettivo: ${formatThousands(input.stepsGoal)}`,
+      t('indici.move.goal', { goal: formatThousands(input.stepsGoal) }),
     ),
     row(
       'move-active-hours',
-      'Ore attive',
+      t('indici.move.activeHours'),
       activeHoursScore(hours),
-      `${hours} su 24`,
-      `Punteggio pieno da ${ACTIVE_HOURS_TARGET} ore`,
+      t('indici.move.hoursOf24', { hours }),
+      t('indici.move.fullHours', { count: ACTIVE_HOURS_TARGET }),
     ),
     row(
       'move-hr-minutes',
-      'Minuti di sforzo',
+      t('indici.move.hrMinutes'),
       hrMinutesScore(input.hrMinutes),
-      `${input.hrMinutes} min`,
-      `Punteggio pieno da ${HR_MINUTES_TARGET} min`,
+      t('indici.move.minutes', { minutes: input.hrMinutes }),
+      t('indici.move.fullMinutes', { count: HR_MINUTES_TARGET }),
     ),
     row(
       'move-sedentary',
-      'Pause lunghe',
+      t('indici.move.sedentary'),
       sedentaryScore(stretches),
-      stretches.length === 0 ? 'Nessuna' : String(stretches.length),
-      stretches.length === 0 ? undefined : stretches.map(formatStretch).join(' e '),
+      stretches.length === 0 ? t('indici.move.noStretch') : String(stretches.length),
+      stretches.length === 0 ? undefined : stretches.map(formatStretch).join(t('indici.move.stretchJoin')),
     ),
   ];
   return { value: movementScore(signals), signals, stretches };

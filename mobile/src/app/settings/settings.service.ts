@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { DEFAULT_SETTINGS, PluginId, Profile, RingSettings, Settings, Wear, normalizeSettings } from './settings.model';
 import { SettingsRepository } from './settings.repository';
+import { resolveLanguage, setLanguage } from '../i18n/language';
 
 /** Impostazioni dell'app. Ogni modifica viene controllata e salvata subito. */
 @Injectable({ providedIn: 'root' })
@@ -14,6 +15,7 @@ export class SettingsService {
     if (this.repository) {
       this.state.set(await this.repository.load());
     }
+    setLanguage(resolveLanguage(this.state().language));
   }
 
   async update(patch: Partial<Omit<Settings, 'ring' | 'plugins' | 'profile' | 'wear'>>): Promise<void> {
@@ -59,6 +61,7 @@ export class SettingsService {
     // Un valore fuori limite non si salva: `normalizeSettings` lo riporta nei limiti o al predefinito.
     const checked = normalizeSettings(next);
     this.state.set(checked);
+    setLanguage(resolveLanguage(checked.language));
     await this.repository?.save(checked);
   }
 }

@@ -5,6 +5,7 @@ import { SessionHistoryService, sessionDate, sessionSummary } from './session-hi
 import { sessionName } from './session.model';
 import { weeklyMinutes } from './training';
 import { WeekMinutesComponent } from './week-minutes.component';
+import { t } from '../i18n/i18n';
 
 /** Lo storico delle sessioni di battito dal vivo (docs/adr/0024), dal più recente. */
 @Component({
@@ -15,21 +16,21 @@ import { WeekMinutesComponent } from './week-minutes.component';
     <ion-header [translucent]="false">
       <ion-toolbar>
         <ion-buttons slot="start">
-          <ion-back-button defaultHref="/tabs/corpo" text="" aria-label="Indietro"></ion-back-button>
+          <ion-back-button defaultHref="/tabs/corpo" text="" [attr.aria-label]="t('session.back')"></ion-back-button>
         </ion-buttons>
       </ion-toolbar>
     </ion-header>
     <ion-content>
       <main class="page">
-        <h1>Le tue sessioni</h1>
+        <h1>{{ t('session.historyTitle') }}</h1>
         @if (hasTraining()) {
           <section aria-labelledby="settimane">
-            <h2 id="settimane">Minuti di allenamento</h2>
+            <h2 id="settimane">{{ t('session.weekMinutes') }}</h2>
             <app-week-minutes [weeks]="weeks()"></app-week-minutes>
           </section>
         }
         @if (rows().length === 0) {
-          <p class="hint">Nessuna sessione ancora. Si avviano dalla scheda Corpo.</p>
+          <p class="hint">{{ t('session.historyEmpty') }}</p>
         } @else {
           <ul class="list">
             @for (row of rows(); track row.id) {
@@ -43,13 +44,14 @@ import { WeekMinutesComponent } from './week-minutes.component';
             }
           </ul>
         }
-        <p class="hint">Le sessioni restano su questo telefono e non vanno al server.</p>
+        <p class="hint">{{ t('session.historyLocal') }}</p>
       </main>
     </ion-content>
   `,
 })
 export class SessionHistoryPage {
   private readonly history = inject(SessionHistoryService);
+  protected readonly t = t;
   protected readonly hasTraining = computed(() => this.history.trainings().length > 0);
   protected readonly weeks = computed(() => weeklyMinutes(this.history.trainings(), new Date()));
   protected readonly rows = computed(() =>

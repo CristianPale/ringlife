@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { registerPlugin } from '@capacitor/core';
+import type { Language } from '../../i18n/language';
 import { BackgroundAttempt, parseBackgroundAttempts } from './background-attempts';
 
 /** Il plugin nativo locale (iOS, `RingBackgroundPlugin.swift`, docs/adr/0026). */
@@ -37,6 +38,11 @@ export interface BackgroundConfig {
   batteryAlerts: boolean;
   ringWatchHours: number;
   wakeMin: number;
+  /** La misura automatica della temperatura nei risvegli in background (docs/adr/0053). */
+  autoTemperature: boolean;
+  /** Coricarsi abituale in minuti dalla mezzanotte, per la misura della temperatura di notte; -1 = spenta. */
+  bedMin: number;  /** La lingua dell'app, per i testi che scrive il nativo: notifiche e risposte di Comandi (docs/adr/0054). */
+  language: Language;
 }
 
 interface RingBackgroundPlugin {

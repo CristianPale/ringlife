@@ -1,6 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { GUIDE, GuideTopicId } from './guide';
+import { GuideTopicId, guideTopic } from './guide';
+import { t } from '../i18n/i18n';
 
 /**
  * Il pulsante «i» accanto a un titolo (docs/adr/0040): apre la pagina della Guida che spiega quella cosa. Il cerchio è
@@ -58,5 +59,5 @@ import { GUIDE, GuideTopicId } from './guide';
 export class InfoLinkComponent {
   readonly topic = input.required<GuideTopicId>();
 
-  protected readonly label = computed(() => `Guida: ${GUIDE[this.topic()].title}`);
+  protected readonly label = computed(() => t('guida.infoLabel', { title: guideTopic(this.topic())?.title ?? '' }));
 }

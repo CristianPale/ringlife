@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 import { DayHrPoint, segments } from './heart-today';
+import { t } from '../i18n/i18n';
 
 const W = 340;
 const H = 160;
@@ -205,19 +206,25 @@ export class DayHrChartComponent {
       x: px,
       y: y(p.bpm),
       boxX: Math.max(2, Math.min(W - 182, px - 90)),
-      text: `${hhmm(p.min)} · ${p.bpm} battiti al minuto`,
+      text: t('oggi.chart.point', { time: hhmm(p.min), bpm: p.bpm }),
     };
   });
 
   protected readonly description = computed(() => {
     const pts = this.points();
     if (pts.length === 0) {
-      return 'Battito di oggi: ancora nessuna misura.';
+      return t('oggi.chart.empty');
     }
     const values = pts.map((p) => p.bpm);
     const resting = this.resting();
-    const usual = resting === null ? '' : ` Il tuo battito a riposo di notte è ${Math.round(resting)}.`;
-    return `Battito di oggi dalle ${hhmm(pts[0].min)} alle ${hhmm(pts[pts.length - 1].min)}: da ${Math.min(...values)} a ${Math.max(...values)} battiti al minuto.${usual}`;
+    const usual = resting === null ? '' : ` ${t('oggi.chart.resting', { resting: Math.round(resting) })}`;
+    const main = t('oggi.chart.description', {
+      from: hhmm(pts[0].min),
+      to: hhmm(pts[pts.length - 1].min),
+      low: Math.min(...values),
+      high: Math.max(...values),
+    });
+    return `${main}${usual}`;
   });
 
   protected pick(event: PointerEvent): void {

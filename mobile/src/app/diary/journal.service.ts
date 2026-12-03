@@ -1,9 +1,9 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { AlcoholDrink, CaffeineDrink, JournalEntry, MAX_NOTE_LENGTH } from './journal.model';
+import { AlcoholDrink, CaffeineDrink, EnergyLevel, JournalEntry, MAX_NOTE_LENGTH } from './journal.model';
 import { JournalRepository } from './journal.repository';
 import { newId } from './headache-time';
 
-/** Caffeina, alcol e note del Diario. Un tocco, una voce. */
+/** Caffeina, alcol, energia e note del Diario. Un tocco, una voce. */
 @Injectable({ providedIn: 'root' })
 export class JournalService {
   private readonly repository = inject(JournalRepository);
@@ -21,6 +21,11 @@ export class JournalService {
 
   async addAlcohol(drink: AlcoholDrink, at: Date): Promise<JournalEntry> {
     return this.add({ id: newId(), at: at.toISOString(), kind: 'alcohol', drink });
+  }
+
+  /** Come ti senti adesso, da 1 a 5: si confronta con l'energia prevista (docs/adr/0052). */
+  async addEnergy(level: EnergyLevel, at: Date): Promise<JournalEntry> {
+    return this.add({ id: newId(), at: at.toISOString(), kind: 'energy', level });
   }
 
   /** Restituisce null se il testo è vuoto: una nota vuota non si registra. */

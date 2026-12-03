@@ -33,6 +33,31 @@ final class RingCollector: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
         let tag: String
         let big: Bool
         let bytes: [UInt8]
+        /// Misura a comando (docs/adr/0053): si aspettano i valori e si manda sempre lo stop.
+        var measure = false
+    }
+
+    /// La misura della temperatura in una lettura (docs/adr/0053): nessuna, dopo la lettura completa, o da sola.
+    enum TemperatureMode {
+        case none
+        case withRead
+        case only
+    }
+
+    /// La misura automatica della temperatura è accesa (Impostazioni › Anello, la scrive `configure`).
+    static let autoTemperatureKey = "ring.background.autoTemp"
+    /// Ultimo tentativo di misura della temperatura fatto qui, riuscito o no, secondi dall'epoca. Per la diagnosi.
+    static let lastTemperatureKey = "ring.background.lastTemp"
+    /// Tetto della misura: con l'app del produttore il valore arriva dopo circa 25 secondi.
+    private static let measureCapSeconds: TimeInterval = 35
+    /// Valori diversi da zero dopo cui si ferma la misura, come in primo piano.
+    private static let measureValuesWanted = 3
+    /// Stop della misura della temperatura: `6a 0b 00` (docs/protocol.md).
+    private static let temperatureStop = frame([0x6a, 0x0b, 0x00])
+
+    /// La misura automatica della temperatura è accesa.
+    static var autoTemperature: Bool {
+        return UserDefaults.standard.bool(forKey: autoTemperatureKey)
     }
 
     private var central: CBCentralManager?
@@ -48,6 +73,11 @@ final class RingCollector: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
     private var startedAt = Date()
     private var quiet: Timer?
     private var limit: Timer?
+    private var measureCap: Timer?
+    /// Valori della misura in corso diversi da zero.
+    private var measureValues = 0
+    /// Lo stop della misura in corso è già partito.
+    private var measureStopped = false
     private var completion: ((Bool) -> Void)?
     /// Chi ha chiesto la lettura: `background` (iOS) o `shortcut` (Comandi).
     private var source = "background"
@@ -76,7 +106,7 @@ final class RingCollector: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
     /// Una lettura completa. `completion(true)` se è arrivata alla fine e i dati sono salvati. Ogni tentativo, riuscito o
     /// no, finisce nel registro (`attempts()`).
     func collect(source: String = "background", limit seconds: TimeInterval = RingCollector.limitSeconds,
-                 completion: @escaping (Bool) -> Void) {
+                 temperature: TemperatureMode = .none, completion: @escaping (Bool) -> Void) {
         if RingCollector.isUnlinked {
             lastOutcome = "unlinked"
             RingCollector.recordSkipped(source: source, outcome: "unlinked")
@@ -103,7 +133,7 @@ final class RingCollector: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
         battery = nil
         notifying = 0
         stage = "bluetooth"
-        queue = RingCollector.requests(now: startedAt)
+        queue = RingCollector.requests(now: startedAt, temperature: temperature)
         total = queue.count
         // Il tetto vale da subito: anche un Bluetooth che non si accende mai chiude la lettura.
         limit = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
@@ -135,7 +165,11 @@ final class RingCollector: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
         return UInt8((((value / 10) % 10) << 4) | (value % 10))
     }
 
-    private static func requests(now: Date) -> [Request] {
+    private static func requests(now: Date, temperature: TemperatureMode) -> [Request] {
+        let measure = Request(tag: "tempMeasure", big: false, bytes: frame([0x69, 0x0b, 0x25]), measure: true)
+        if temperature == .only {
+            return [Request(tag: "battery", big: false, bytes: frame([0x03])), measure]
+        }
         let calendar = Calendar.current
         let c = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: now)
         let time = frame([0x01, bcd((c.year ?? 2000) % 100), bcd(c.month ?? 1), bcd(c.day ?? 1), bcd(c.hour ?? 0), bcd(c.minute ?? 0), bcd(c.second ?? 0), 0x06])
@@ -158,6 +192,9 @@ final class RingCollector: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
         list.append(Request(tag: "sleep", big: true, bytes: [0xbc, 0x27, 0x02, 0x00, 0x81, 0x80, 0xff, 0x01]))
         list.append(Request(tag: "spo2", big: true, bytes: [0xbc, 0x2a, 0x01, 0x00, 0xff, 0x00, 0xff]))
         list.append(Request(tag: "temp", big: true, bytes: [0xbc, 0x25, 0x01, 0x00, 0x3f, 0x42, 0x06]))
+        if temperature == .withRead {
+            list.append(measure)
+        }
         return list
     }
 
@@ -231,12 +268,62 @@ final class RingCollector: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
         if current?.tag == "battery", channel == "command", bytes.count > 1, bytes[0] == 0x03 {
             battery = Int(bytes[1])
         }
+        if current?.measure == true {
+            measureFrame(bytes, channel: channel)
+            return
+        }
         armQuiet(0.8)
+    }
+
+    // MARK: - Misura della temperatura (docs/adr/0053)
+
+    /// Un pacchetto durante la misura: `69 0b <errore> <valore>`, circa due al secondo, valore `00` per circa 25 secondi.
+    private func measureFrame(_ bytes: [UInt8], channel: String) {
+        if measureStopped {
+            // La risposta allo stop (`6a 0b <valore>`) o gli ultimi pacchetti: poi si va avanti.
+            armQuiet(0.8)
+            return
+        }
+        guard channel == "command", bytes.count > 3, bytes[0] == 0x69, bytes[1] == 0x0b else {
+            armQuiet(5)
+            return
+        }
+        if bytes[2] != 0 {
+            stopMeasure()
+            return
+        }
+        if bytes[3] != 0 {
+            measureValues += 1
+            if measureValues >= RingCollector.measureValuesWanted {
+                stopMeasure()
+                return
+            }
+        }
+        // Tra un pacchetto e l'altro passa mezzo secondo: cinque secondi di silenzio vogliono dire che l'anello ha smesso.
+        armQuiet(5)
+    }
+
+    /// Manda lo stop una volta sola e lascia un secondo per la risposta.
+    private func stopMeasure() {
+        guard current?.measure == true, !measureStopped else { return }
+        measureStopped = true
+        measureCap?.invalidate()
+        measureCap = nil
+        if let ring = peripheral, let characteristic = commandChar {
+            ring.writeValue(Data(RingCollector.temperatureStop), for: characteristic, type: .withoutResponse)
+        }
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: RingCollector.lastTemperatureKey)
+        armQuiet(1.0)
     }
 
     // MARK: - Sequenza delle richieste
 
     private func next() {
+        // Una misura finita per silenzio, senza stop: lo stop parte comunque, sempre.
+        if current?.measure == true, !measureStopped {
+            stopMeasure()
+            return
+        }
         if let request = current {
             results.append([
                 "tag": request.tag,
@@ -258,6 +345,17 @@ final class RingCollector: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
             return
         }
         ring.writeValue(Data(request.bytes), for: characteristic, type: .withoutResponse)
+        if request.measure {
+            measureValues = 0
+            measureStopped = false
+            measureCap?.invalidate()
+            measureCap = Timer.scheduledTimer(withTimeInterval: RingCollector.measureCapSeconds, repeats: false) { [weak self] _ in
+                self?.stopMeasure()
+            }
+            // Nessuna risposta in cinque secondi: l'anello non misura, si ferma e si va avanti.
+            armQuiet(5)
+            return
+        }
         // Una richiesta è finita quando l'anello tace per un po'; senza risposta si va avanti dopo 2,5 secondi.
         armQuiet(2.5)
     }
@@ -272,6 +370,22 @@ final class RingCollector: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
     private func finish(saved: Bool, outcome: String) {
         // Una richiamata che arriva a lettura già chiusa (timer, Bluetooth) non conta due volte.
         guard completion != nil else { return }
+        // Una misura interrotta (tempo scaduto, compito chiuso da iOS) riceve comunque lo stop prima dello scollegamento,
+        // e i valori già arrivati si tengono: il TypeScript prende quello di mezzo anche da uno solo.
+        if let request = current, request.measure {
+            if !measureStopped, let ring = peripheral, let characteristic = commandChar {
+                measureStopped = true
+                ring.writeValue(Data(RingCollector.temperatureStop), for: characteristic, type: .withoutResponse)
+                UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: RingCollector.lastTemperatureKey)
+            }
+            if !frames.isEmpty {
+                results.append([
+                    "tag": request.tag,
+                    "request": request.bytes.map { String(format: "%02x", $0) }.joined(),
+                    "frames": frames,
+                ])
+            }
+        }
         // A tempo scaduto le richieste già complete si tengono: il caricamento sul server è idempotente, e una lettura
         // ferma all'ultima richiesta non butta le altre (docs/adr/0048, aggiornamento del 26 novembre).
         let partial = !saved && outcome == "time_limit" && !results.isEmpty
@@ -282,8 +396,10 @@ final class RingCollector: NSObject, CBCentralManagerDelegate, CBPeripheralDeleg
             source: source, start: startedAt, outcome: lastOutcome, stage: saved ? "" : stage, done: results.count, total: total)
         quiet?.invalidate()
         limit?.invalidate()
+        measureCap?.invalidate()
         quiet = nil
         limit = nil
+        measureCap = nil
         if kept {
             RingCollector.append(run: [
                 "at": Int(startedAt.timeIntervalSince1970 * 1000),
@@ -414,8 +530,8 @@ enum BatteryAlerts {
         guard threshold > 0 else { return }
         defaults.set(threshold, forKey: lastKey)
         let content = UNMutableNotificationContent()
-        content.title = "Anello quasi scarico"
-        content.body = "La batteria dell'anello è al \(percent)%. Mettilo in carica quando puoi."
+        content.title = AppTexts.batteryLowTitle
+        content.body = AppTexts.batteryLowBody(percent: percent)
         content.sound = .default
         let request = UNNotificationRequest(identifier: "ring-battery-\(threshold)", content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)

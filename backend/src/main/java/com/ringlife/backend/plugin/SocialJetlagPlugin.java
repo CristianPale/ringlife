@@ -4,11 +4,14 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.stereotype.Component;
 
 import com.ringlife.backend.compute.Features;
 import com.ringlife.backend.compute.History.DayResults;
+import com.ringlife.backend.i18n.Language;
+import com.ringlife.backend.i18n.Texts;
 
 /**
  * Jet lag sociale (ADR 0031): quanto il punto medio del sonno dei fine settimana si sposta rispetto a quello dei giorni
@@ -30,15 +33,15 @@ class SocialJetlagPlugin implements Plugin {
     static final int MEDIUM_MINUTES = 60;
     static final int HIGH_MINUTES = 120;
 
-    private final PluginManifest manifest = new PluginManifest(
+    private final Map<Language, PluginManifest> manifests = PluginManifest.byLanguage(t -> new PluginManifest(
             ID,
-            "Jet lag sociale",
-            "Quanto si sposta il tuo sonno nel fine settimana rispetto ai giorni di lavoro.",
+            t.get("jetlag.name"),
+            t.get("jetlag.description"),
             "1",
-            List.of("Sonno delle ultime 4 settimane"),
+            List.of(t.get("jetlag.requires")),
             List.of(),
             List.of(),
-            PluginManifest.WEEKLY);
+            PluginManifest.WEEKLY));
 
     @Override
     public String id() {
@@ -46,12 +49,13 @@ class SocialJetlagPlugin implements Plugin {
     }
 
     @Override
-    public PluginManifest manifest() {
-        return manifest;
+    public PluginManifest manifest(Language language) {
+        return manifests.get(language);
     }
 
     @Override
     public PluginResult evaluate(PluginContext context, LocalDate day) {
+        Texts t = context.texts();
         List<Double> free = new ArrayList<>();
         List<Double> work = new ArrayList<>();
         for (DayResults d : context.history().days(context.deviceId(), day.minusDays(WINDOW_DAYS - 1), day)) {
@@ -66,10 +70,7 @@ class SocialJetlagPlugin implements Plugin {
         if (free.size() < MIN_FREE_NIGHTS || work.size() < MIN_WORK_NIGHTS) {
             return new PluginResult(
                     List.of(new Card.Text(
-                            "Jet lag sociale",
-                            "Servono almeno " + MIN_FREE_NIGHTS + " notti di fine settimana e " + MIN_WORK_NIGHTS
-                                    + " di giorni di lavoro con il sonno registrato nelle ultime 4 settimane. Trovate: "
-                                    + free.size() + " e " + work.size() + ".")),
+                            t.get("jetlag.name"), t.get("jetlag.few", MIN_FREE_NIGHTS, MIN_WORK_NIGHTS, free.size(), work.size()))),
                     List.of());
         }
 
@@ -77,52 +78,50 @@ class SocialJetlagPlugin implements Plugin {
         double workMid = median(work);
         long shift = Math.round(Hhmm.circularDiff(freeMid, workMid));
         long size = Math.abs(shift);
-        String level = size >= HIGH_MINUTES ? "alto" : size >= MEDIUM_MINUTES ? "medio" : "basso";
+        String level = t.get(size >= HIGH_MINUTES ? "jetlag.level.high" : size >= MEDIUM_MINUTES ? "jetlag.level.medium" : "jetlag.level.low");
 
         List<Card> cards = new ArrayList<>();
         cards.add(new Card.ListCard(
-                "Jet lag sociale",
+                t.get("jetlag.name"),
                 List.of(
-                        new Card.Row("Punto medio, giorni di lavoro", Hhmm.format(Math.round(workMid))),
-                        new Card.Row("Punto medio, fine settimana", Hhmm.format(Math.round(freeMid))),
-                        new Card.Row("Differenza", difference(shift)),
-                        new Card.Row("Livello", level),
-                        new Card.Row("Notti valutate", work.size() + " feriali, " + free.size() + " nel fine settimana"))));
+                        new Card.Row(t.get("jetlag.midpoint.work"), Hhmm.format(Math.round(workMid))),
+                        new Card.Row(t.get("jetlag.midpoint.free"), Hhmm.format(Math.round(freeMid))),
+                        new Card.Row(t.get("jetlag.difference"), difference(shift, t)),
+                        new Card.Row(t.get("jetlag.level"), level),
+                        new Card.Row(t.get("jetlag.nights"), t.get("jetlag.nights.value", work.size(), free.size())))));
         if (size < MEDIUM_MINUTES) {
-            cards.add(new Card.Text(
-                    "Orari stabili",
-                    "Il tuo sonno resta quasi allo stesso orario tutta la settimana: per il corpo non c'è un cambio di fuso."));
+            cards.add(new Card.Text(t.get("jetlag.stable.title"), t.get("jetlag.stable.body")));
         } else if (shift > 0) {
-            cards.add(new Card.Text(
-                    "Fuso del lunedì",
-                    "Nel fine settimana il tuo sonno si sposta di " + duration(size) + " più tardi: per il corpo è come cambiare "
-                            + "fuso ogni lunedì. Un risveglio vicino a quello dei giorni di lavoro anche sabato e domenica, con la "
-                            + "luce del mattino, riduce lo scarto."));
+            cards.add(new Card.Text(t.get("jetlag.later.title"), t.get("jetlag.later.body", duration(size))));
         } else {
-            cards.add(new Card.Text(
-                    "Fine settimana in anticipo",
-                    "Nel fine settimana il tuo sonno si sposta di " + duration(size) + " prima dei giorni di lavoro. Orari "
-                            + "più vicini tra loro rendono il ritmo più stabile."));
+            cards.add(new Card.Text(t.get("jetlag.earlier.title"), t.get("jetlag.earlier.body", duration(size))));
         }
-        cards.add(new Card.Text(
-                null, "Sabato e domenica contano come giorni liberi. Soglie iniziali, non consigli medici."));
-        return new PluginResult(cards, List.of(), List.of(), headline(shift));
+        cards.add(new Card.Text(null, t.get("jetlag.note")));
+        return new PluginResult(cards, List.of(), List.of(), headline(shift, t));
     }
 
     /** The difference as on the card ("1 h 10 più tardi", "40 min prima"); the high level asks for a look. */
     static PluginResult.Headline headline(long shift) {
+        return headline(shift, Texts.IT);
+    }
+
+    static PluginResult.Headline headline(long shift, Texts t) {
         if (shift == 0) {
-            return PluginResult.Headline.of("Nessuna differenza");
+            return PluginResult.Headline.of(t.get("jetlag.headline.none"));
         }
-        return PluginResult.Headline.of(difference(shift), Math.abs(shift) >= HIGH_MINUTES);
+        return PluginResult.Headline.of(difference(shift, t), Math.abs(shift) >= HIGH_MINUTES);
     }
 
     /** «1 h 05 più tardi», «20 min prima», «nessuna». */
     static String difference(long minutes) {
+        return difference(minutes, Texts.IT);
+    }
+
+    static String difference(long minutes, Texts t) {
         if (minutes == 0) {
-            return "nessuna";
+            return t.get("jetlag.difference.none");
         }
-        return duration(Math.abs(minutes)) + (minutes > 0 ? " più tardi" : " prima");
+        return t.get(minutes > 0 ? "jetlag.difference.later" : "jetlag.difference.earlier", duration(Math.abs(minutes)));
     }
 
     /** «40 min» o «1 h 05». */

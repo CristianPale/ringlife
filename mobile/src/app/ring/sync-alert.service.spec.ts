@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import { ApiError } from '../api/api-error';
 import { RingSyncService } from './ring-sync.service';
 import { SyncAlertService } from './sync-alert.service';
+import { setLanguage } from '../i18n/language';
 
 describe('SyncAlertService', () => {
   function setup() {
@@ -55,5 +56,18 @@ describe('SyncAlertService', () => {
     ring.sync.mockImplementation(async () => ring.ringError.set('ancora no'));
     await alerts.retry();
     expect(alerts.problems()).toEqual(['ancora no']);
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('lists the problems in English', () => {
+      setLanguage('en');
+      const { ring, alerts } = setup();
+      ring.uploadError.set(new ApiError('rejected'));
+      ring.settingsError.set('x');
+      alerts.check();
+      expect(alerts.problems()).toEqual(['Sending to the server: The server refused the request.', 'Measurements not written to the ring: x']);
+    });
   });
 });

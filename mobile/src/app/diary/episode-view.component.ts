@@ -3,6 +3,7 @@ import { MAX_INTENSITY, MIN_INTENSITY } from './headache.model';
 import { Clock, HeadacheService } from './headache.service';
 import { durationReading } from '../livella/measure';
 import { formatClock, minutesBetween } from './headache-time';
+import { t, tp } from '../i18n/i18n';
 
 const TICK_MS = 30_000;
 
@@ -16,10 +17,10 @@ const TICK_MS = 30_000;
   template: `
     @if (episode(); as ep) {
       <main class="episode">
-        <p class="label">Episodio in corso</p>
+        <p class="label">{{ t('diary.episode.label') }}</p>
 
-        <section aria-label="Durata" class="duration-block">
-          <h1 class="since">Cefalea iniziata alle {{ startedClock() }}.</h1>
+        <section [attr.aria-label]="t('diary.episode.duration')" class="duration-block">
+          <h1 class="since">{{ t('diary.episode.since', { time: startedClock() }) }}</h1>
           <span class="duration-line">
             <span class="duration">{{ duration().value }}</span>
             <span class="duration-unit">{{ duration().unit }}</span>
@@ -27,12 +28,12 @@ const TICK_MS = 30_000;
         </section>
 
         <section aria-labelledby="intensita" class="intensity-block">
-          <h2 id="intensita" class="intensity-caption">Intensità, da 1 a 10</h2>
+          <h2 id="intensita" class="intensity-caption">{{ t('diary.episode.intensity') }}</h2>
           <div class="intensity-row">
             <button
               type="button"
               class="stepper"
-              aria-label="Diminuisci intensità"
+              [attr.aria-label]="t('diary.episode.decrease')"
               [disabled]="ep.intensity <= min"
               (click)="adjust(-1)"
             >
@@ -42,7 +43,7 @@ const TICK_MS = 30_000;
             <button
               type="button"
               class="stepper"
-              aria-label="Aumenta intensità"
+              [attr.aria-label]="t('diary.episode.increase')"
               [disabled]="ep.intensity >= max"
               (click)="adjust(1)"
             >
@@ -53,20 +54,20 @@ const TICK_MS = 30_000;
 
         <div class="actions">
           <button type="button" class="action" (click)="takeMedication()">
-            Ho preso un farmaco
+            {{ t('diary.episode.medication') }}
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12"></path></svg>
           </button>
           @if (lastMedication(); as time) {
-            <p class="note" role="status">Registrato: farmaco alle {{ time }}</p>
+            <p class="note" role="status">{{ t('diary.episode.medicationLogged', { time }) }}</p>
           }
         </div>
 
         <div class="spacer"></div>
 
         <div class="footer">
-          <button type="button" class="finish" (click)="finish()">È finito</button>
+          <button type="button" class="finish" (click)="finish()">{{ t('diary.episode.finish') }}</button>
           <p class="disclaimer">
-            Se il dolore è diverso dal solito o molto forte, contatta un medico. RingLife non è un dispositivo medico.
+            {{ t('diary.episode.disclaimer') }}
           </p>
         </div>
       </main>
@@ -77,6 +78,7 @@ export class EpisodeViewComponent {
   private readonly headaches = inject(HeadacheService);
   private readonly clock = inject(Clock);
 
+  protected readonly t = t;
   protected readonly min = MIN_INTENSITY;
   protected readonly max = MAX_INTENSITY;
 
@@ -91,8 +93,10 @@ export class EpisodeViewComponent {
     if (!ep) {
       return { value: '', unit: '' };
     }
-    const { value, unit } = durationReading(minutesBetween(new Date(ep.startedAt), this.now()));
-    return { value, unit: unit === 'ore' ? 'ore e minuti' : unit };
+    const minutes = minutesBetween(new Date(ep.startedAt), this.now());
+    const { value } = durationReading(minutes);
+    // L'unità si scrive qui, nella lingua di adesso: da un'ora «1:24» con «ore e minuti», sotto «48» con «minuti».
+    return { value, unit: minutes >= 60 ? t('diary.episode.hoursMinutes') : tp('diary.episode.minutes', minutes) };
   });
 
   protected readonly startedClock = computed(() => {

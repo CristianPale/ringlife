@@ -16,6 +16,7 @@ import { SettingsRepository } from './settings.repository';
 import { InMemorySettingsRepository } from './testing';
 import { RingDeviceService } from '../ring/ring-device.service';
 import { BackgroundBridge, FakeBackgroundBridge } from '../ring/background/ring-background';
+import { language, setLanguage } from '../i18n/language';
 
 describe('SettingsPage', () => {
   /** Il ponte nativo finto: nei test il registro dei tentativi in background si sceglie qui. */
@@ -89,7 +90,7 @@ describe('SettingsPage', () => {
     expect(summary('Profilo')).toBe('Da compilare per stimare le calorie');
     expect(summary('Server di casa')).toBe('Non configurato');
     expect(summary('Aspetto')).toBe('Tema: Sistema');
-    expect(summary('Plugin')).toMatch(/^\d accesi su 7$/);
+    expect(summary('Plugin')).toMatch(/^\d accesi su 8$/);
   });
 
   it('shows one section at a time, with its name in the title and a way back to the list', async () => {
@@ -255,7 +256,7 @@ describe('SettingsPage', () => {
   it('toggles a plugin and reports the state in words', async () => {
     const root = await render('', 'plugin');
     const rows = Array.from(root.querySelectorAll<HTMLButtonElement>('section[aria-labelledby="plugin"] [role="switch"]'));
-    expect(rows).toHaveLength(7);
+    expect(rows).toHaveLength(8);
     expect(rows[0].getAttribute('aria-checked')).toBe('true');
     expect(rows[0].textContent).toContain('Acceso');
     rows[0].click();
@@ -281,6 +282,85 @@ describe('SettingsPage', () => {
     root.querySelector<HTMLButtonElement>('section[aria-labelledby="aspetto"] app-chip-group .chip[aria-pressed="true"]')?.click();
     await settle(root);
     expect(root.repository.saved).toHaveLength(0);
+  });
+
+  describe('language', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('sits at the bottom of the list, after the guide, on System', async () => {
+      const root = await render();
+      const section = root.querySelector('section[aria-labelledby="lingua"]');
+      expect(section?.querySelector('h2')?.textContent?.trim()).toBe('Lingua');
+      const chips = Array.from(section?.querySelectorAll<HTMLButtonElement>('.chip') ?? []).map((b) => b.textContent?.trim());
+      expect(chips).toEqual(['Sistema', 'Italiano', 'English']);
+      expect(section?.querySelector('.chip[aria-pressed="true"]')?.textContent).toContain('Sistema');
+      const guide = root.querySelector('a[href="/guida"]');
+      expect(guide && section && guide.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('switches the whole list to English and saves the choice', async () => {
+      const root = await render();
+      root.querySelectorAll<HTMLButtonElement>('section[aria-labelledby="lingua"] .chip')[2].click();
+      await settle(root);
+      expect(root.repository.saved.at(-1)?.language).toBe('en');
+      expect(language()).toBe('en');
+      const titles = Array.from(root.querySelectorAll('nav a.menu-link .menu-title')).map((e) => e.textContent?.trim());
+      expect(titles[0]).toBe('Ring');
+      expect(root.querySelector('section[aria-labelledby="lingua"] h2')?.textContent?.trim()).toBe('Language');
+      expect(root.querySelector('.footer')?.textContent).toContain('not a medical device');
+    });
+
+    it('keeps the language when the active one is tapped again', async () => {
+      const root = await render();
+      root.querySelector<HTMLButtonElement>('section[aria-labelledby="lingua"] .chip[aria-pressed="true"]')?.click();
+      await settle(root);
+      expect(root.repository.saved).toHaveLength(0);
+    });
+
+    it('writes the section pages in English', async () => {
+      // After each render: SettingsService.init() applies the saved choice, «Sistema» (Italian in tests).
+      const inEnglish = async (serverUrl: string, section: string) => {
+        const root = await render(serverUrl, section);
+        setLanguage('en');
+        await settle(root);
+        return root;
+      };
+      const ring = await inEnglish('', 'anello');
+      expect(ring.querySelector('ion-title')?.textContent).toBe('Ring');
+      expect(ring.textContent).toContain('Heart rate measurement');
+      expect(ring.textContent).toContain('every 5 min');
+      expect(Array.from(ring.querySelectorAll('.chip')).map((c) => c.textContent?.trim())).toEqual([
+        'Left',
+        'Right',
+        'Index',
+        'Middle',
+        'Ring',
+      ]);
+      expect(ring.textContent).toContain('At most every 1 hour');
+      expect(ring.textContent).toContain('Battery alerts');
+      TestBed.resetTestingModule();
+
+      const plugins = await inEnglish('', 'plugin');
+      const names = Array.from(plugins.querySelectorAll('app-switch-row')).map((r) => r.textContent);
+      expect(names[0]).toContain('Migraine');
+      expect(plugins.textContent).toContain('How Migraine works');
+      TestBed.resetTestingModule();
+
+      const server = await inEnglish('https://ringlife.example', 'server');
+      expect(server.textContent).toContain('Pairing secret');
+      expect(server.textContent).toContain('Connect this phone');
+      expect(server.querySelector('.server-status')?.textContent).toBe('Address saved. Not checked yet.');
+      expect(server.textContent).toContain('The diary stays on the phone until you connect a server.');
+    });
+
+    it('follows a language change on an open section page', async () => {
+      const root = await render('', 'profilo');
+      expect(root.textContent).toContain('Anno di nascita');
+      setLanguage('en');
+      await settle(root);
+      expect(root.textContent).toContain('Year of birth');
+      expect(Array.from(root.querySelectorAll('.chip')).map((c) => c.textContent?.trim())).toEqual(['Man', 'Woman', 'Not specified']);
+    });
   });
 
   it('turns Penombra off', async () => {

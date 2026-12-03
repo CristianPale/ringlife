@@ -7,7 +7,7 @@ import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
 /**
- * Una card per la UI (ADR 0013). Cinque tipi; l'app ignora quelli che non conosce. I testi sono gia' in italiano.
+ * Una card per la UI (ADR 0013). Sei tipi (la curva dall'ADR 0052); l'app ignora quelli che non conosce. I testi sono gia' in italiano.
  * I valori fuori dai limiti rifiutano la costruzione: un plugin sbagliato non produce una card che l'app non sa disegnare.
  */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY, property = "type")
@@ -16,7 +16,8 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo;
     @JsonSubTypes.Type(value = Card.Trend.class, name = "trend"),
     @JsonSubTypes.Type(value = Card.ListCard.class, name = "list"),
     @JsonSubTypes.Type(value = Card.Text.class, name = "text"),
-    @JsonSubTypes.Type(value = Card.Action.class, name = "action")
+    @JsonSubTypes.Type(value = Card.Action.class, name = "action"),
+    @JsonSubTypes.Type(value = Card.Curve.class, name = "curve")
 })
 public sealed interface Card {
 
@@ -71,6 +72,38 @@ public sealed interface Card {
             if (!ACTIONS.contains(action)) {
                 throw new IllegalArgumentException("action");
             }
+        }
+    }
+
+    /**
+     * Una curva nel corso di un giorno (ADR 0052): valori 0-100 a passo fisso di `stepMin` minuti, dal minuto `fromMin`
+     * dopo la mezzanotte locale del giorno del plugin. `marks` sono i punti da segnare (minuto e nome, es. «Picco»).
+     */
+    record Curve(String title, int fromMin, int stepMin, List<Integer> points, List<Mark> marks, String caption) implements Card {
+
+        /** Al massimo due giorni di quarti d'ora. */
+        static final int MAX_POINTS = 192;
+
+        public Curve {
+            require(title);
+            points = List.copyOf(points);
+            marks = marks == null ? List.of() : List.copyOf(marks);
+            if (stepMin < 1 || points.isEmpty() || points.size() > MAX_POINTS
+                    || fromMin < -Hhmm.DAY_MINUTES || fromMin > 2 * Hhmm.DAY_MINUTES) {
+                throw new IllegalArgumentException("curve");
+            }
+            for (int value : points) {
+                if (value < 0 || value > 100) {
+                    throw new IllegalArgumentException("curve");
+                }
+            }
+        }
+    }
+
+    /** Un punto segnato su una curva: minuti dopo la mezzanotte locale e nome breve. */
+    record Mark(int min, String label) {
+        public Mark {
+            require(label);
         }
     }
 

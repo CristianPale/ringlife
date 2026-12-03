@@ -8,6 +8,7 @@ import { BackgroundBridge, FakeBackgroundBridge } from '../ring/background/ring-
 import { SettingsService } from '../settings/settings.service';
 import { PushStatus } from './push.model';
 import { PUSH_STORE_KEY, PushService, pushText } from './push.service';
+import { setLanguage } from '../i18n/language';
 
 const READY: PushStatus = { registered: true, serverReady: true, environment: 'production', lastSentAt: null, lastError: null };
 
@@ -81,5 +82,16 @@ describe('PushService (docs/adr/0047)', () => {
     expect(pushText(true, { ...READY, serverReady: false }, null)).toContain('chiave di Apple');
     expect(pushText(true, { ...READY, lastError: 'BadTopic' }, null)).toContain('Ultimo invio non riuscito: BadTopic.');
     expect(pushText(false, null, 'denied')).toContain("Impostazioni dell'iPhone");
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('describes the state in English', () => {
+      setLanguage('en');
+      expect(pushText(false, null, null)).toMatch(/^Off: /);
+      expect(pushText(true, { ...READY, lastError: 'BadTopic' }, null)).toMatch(/^On: .* Last send failed: BadTopic\.$/);
+      expect(pushText(false, null, 'offline')).toBe('Not saved: the home server is not responding.');
+    });
   });
 });

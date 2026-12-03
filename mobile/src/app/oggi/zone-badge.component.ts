@@ -1,5 +1,5 @@
 import { Component, input } from '@angular/core';
-import { ZONE_LABELS, Zone } from './zone';
+import { Zone, zoneLabel } from './zone';
 
 /** Zona di un indice: icona ed etichetta, mai solo colore (WCAG 1.4.1). */
 @Component({
@@ -61,6 +61,6 @@ export class ZoneBadgeComponent {
   readonly zone = input.required<Zone>();
 
   protected label(): string {
-    return ZONE_LABELS[this.zone()];
+    return zoneLabel(this.zone());
   }
 }

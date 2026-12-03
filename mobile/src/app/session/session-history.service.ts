@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { KeyValueStore, PLAIN_STORE } from '../api/key-value-store';
 import { LiveSample, SessionMode, normalizeSessionMode, sessionStats } from './session.model';
 import { Activity, HeartRateRecovery, activityLabel, isActivity } from './training';
+import { dateFormat, t } from '../i18n/i18n';
 
 /** Una sessione salvata sul telefono (docs/adr/0024): un battito al secondo al massimo. */
 export interface StoredSession {
@@ -123,18 +124,18 @@ export function sessionSummary(session: StoredSession): string {
   const stats = sessionStats(session.samples);
   const minutes = Math.max(1, Math.round(session.durationMs / 60_000));
   if (!stats) {
-    return `${minutes} min`;
+    return t('session.summary.minutes', { minutes });
   }
   if (session.mode === 'respirazione') {
-    return `${minutes} min · battito da ${stats.start} a ${stats.end}`;
+    return t('session.summary.breathing', { minutes, start: stats.start, end: stats.end });
   }
   const activity = session.activity ? `${activityLabel(session.activity)}, ` : '';
-  return `${activity}${minutes} min · media ${stats.avg}, massimo ${stats.max}`;
+  return t('session.summary.training', { activity, minutes, avg: stats.avg, max: stats.max });
 }
 
 /** «lun 17 nov, 10:20» nel fuso del telefono. */
 export function sessionDate(start: number): string {
-  return new Intl.DateTimeFormat('it-IT', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(
+  return dateFormat({ weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(
     new Date(start),
   );
 }

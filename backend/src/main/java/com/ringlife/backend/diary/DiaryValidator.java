@@ -28,7 +28,7 @@ class DiaryValidator {
     static final int MAX_NOTE = 1000;
     static final int MAX_POINTS = 200;
     static final int MAX_MEDICATIONS = 50;
-    static final Set<String> KINDS = Set.of("caffeine", "alcohol", "note");
+    static final Set<String> KINDS = Set.of("caffeine", "alcohol", "note", "energy");
     static final Set<String> CAFFEINE = Set.of("coffee", "tea", "energy", "other");
     static final Set<String> ALCOHOL = Set.of("wine", "beer", "spirits", "other");
     static final Set<String> SYMPTOMS = Set.of("photophobia", "nausea", "phonophobia", "aura", "other");
@@ -53,7 +53,7 @@ class DiaryValidator {
         List<String> deletedEpisodes = nullToEmpty(request.deletedEpisodes());
         if (entries.size() > MAX_ENTRIES || episodes.size() > MAX_EPISODES
                 || deletedEntries.size() > MAX_DELETED || deletedEpisodes.size() > MAX_DELETED) {
-            throw ApiException.badRequest("Troppi elementi nella richiesta");
+            throw ApiException.badRequest("error.tooManyItems");
         }
 
         Set<String> entryIds = new HashSet<>();
@@ -78,19 +78,24 @@ class DiaryValidator {
 
     private void entry(Entry entry) {
         if (entry == null) {
-            throw ApiException.badRequest("Voce non valida");
+            throw ApiException.badRequest("error.invalidEntry");
         }
         id(entry.id());
         timestamp(entry.ts());
         if (entry.kind() == null || !KINDS.contains(entry.kind())) {
-            throw ApiException.badRequest("Tipo di voce sconosciuto");
+            throw ApiException.badRequest("error.unknownEntryKind");
         }
         switch (entry.kind()) {
-            case "caffeine" -> oneOf(entry.drink(), CAFFEINE, "Bevanda non valida");
-            case "alcohol" -> oneOf(entry.drink(), ALCOHOL, "Bevanda non valida");
+            case "caffeine" -> oneOf(entry.drink(), CAFFEINE, "error.invalidDrink");
+            case "alcohol" -> oneOf(entry.drink(), ALCOHOL, "error.invalidDrink");
+            case "energy" -> {
+                if (entry.level() == null || entry.level() < 1 || entry.level() > 5) {
+                    throw ApiException.badRequest("error.invalidEnergy");
+                }
+            }
             default -> {
                 if (entry.text() == null || entry.text().isBlank() || entry.text().length() > MAX_NOTE) {
-                    throw ApiException.badRequest("Nota non valida");
+                    throw ApiException.badRequest("error.invalidNote");
                 }
             }
         }
@@ -98,14 +103,14 @@ class DiaryValidator {
 
     private void episode(Episode episode) {
         if (episode == null) {
-            throw ApiException.badRequest("Episodio non valido");
+            throw ApiException.badRequest("error.invalidEpisode");
         }
         id(episode.id());
         timestamp(episode.start());
         if (episode.end() != null) {
             timestamp(episode.end());
             if (episode.end() < episode.start()) {
-                throw ApiException.badRequest("La fine precede l'inizio");
+                throw ApiException.badRequest("error.endBeforeStart");
             }
         }
         if (episode.completedAt() != null) {
@@ -114,22 +119,22 @@ class DiaryValidator {
         intensity(episode.intensity());
         List<DiaryDtos.IntensityPoint> points = nullToEmpty(episode.intensityLog());
         if (points.size() > MAX_POINTS) {
-            throw ApiException.badRequest("Troppe misure di intensita'");
+            throw ApiException.badRequest("error.tooManyIntensities");
         }
         for (DiaryDtos.IntensityPoint point : points) {
             if (point == null) {
-                throw ApiException.badRequest("Misura di intensita' non valida");
+                throw ApiException.badRequest("error.invalidIntensity");
             }
             timestamp(point.at());
             intensity(point.value());
         }
         List<Long> medications = nullToEmpty(episode.medicationAt());
         if (medications.size() > MAX_MEDICATIONS) {
-            throw ApiException.badRequest("Troppi farmaci segnati");
+            throw ApiException.badRequest("error.tooManyMedications");
         }
         for (Long at : medications) {
             if (at == null) {
-                throw ApiException.badRequest("Farmaco non valido");
+                throw ApiException.badRequest("error.invalidMedication");
             }
             timestamp(at);
         }
@@ -141,37 +146,37 @@ class DiaryValidator {
             return;
         }
         for (String symptom : nullToEmpty(details.symptoms())) {
-            oneOf(symptom, SYMPTOMS, "Sintomo sconosciuto");
+            oneOf(symptom, SYMPTOMS, "error.unknownSymptom");
         }
         for (String cause : nullToEmpty(details.causes())) {
-            oneOf(cause, CAUSES, "Causa sconosciuta");
+            oneOf(cause, CAUSES, "error.unknownCause");
         }
         if (details.location() != null) {
-            oneOf(details.location(), LOCATIONS, "Localizzazione sconosciuta");
+            oneOf(details.location(), LOCATIONS, "error.unknownLocation");
         }
         if (details.medicationHelp() != null) {
-            oneOf(details.medicationHelp(), HELP, "Efficacia non valida");
+            oneOf(details.medicationHelp(), HELP, "error.invalidHelp");
         }
         if (details.notes() != null && details.notes().length() > MAX_NOTE) {
-            throw ApiException.badRequest("Note troppo lunghe");
+            throw ApiException.badRequest("error.notesTooLong");
         }
     }
 
     private void id(String id) {
         if (id == null || !ID.matcher(id).matches()) {
-            throw ApiException.badRequest("Identificativo non valido");
+            throw ApiException.badRequest("error.invalidId");
         }
     }
 
     private void timestamp(long ts) {
         if (ts < EARLIEST_TS || ts > clock.millis() + FUTURE_SLACK.toMillis()) {
-            throw ApiException.badRequest("Timestamp fuori intervallo");
+            throw ApiException.badRequest("error.timestampRange");
         }
     }
 
     private static void intensity(int value) {
         if (value < 1 || value > 10) {
-            throw ApiException.badRequest("Intensita' fuori intervallo");
+            throw ApiException.badRequest("error.intensityRange");
         }
     }
 
@@ -183,7 +188,7 @@ class DiaryValidator {
 
     private static void unique(Set<String> seen, String id) {
         if (!seen.add(id)) {
-            throw ApiException.badRequest("Identificativo ripetuto nella richiesta");
+            throw ApiException.badRequest("error.repeatedId");
         }
     }
 

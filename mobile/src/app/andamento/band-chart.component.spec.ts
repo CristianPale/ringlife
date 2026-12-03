@@ -1,3 +1,4 @@
+import { setLanguage } from '../i18n/language';
 import { TestBed } from '@angular/core/testing';
 import { BandChartComponent } from './band-chart.component';
 
@@ -48,5 +49,29 @@ describe('BandChartComponent', () => {
     const { fixture } = render();
     expect(fixture.componentInstance.nearest(0)).toBe(0);
     expect(fixture.componentInstance.nearest(1000)).toBe(2);
+  });
+});
+
+describe('BandChartComponent in English', () => {
+  afterEach(() => setLanguage('it'));
+
+  it('describes the chart and the chosen day in English', () => {
+    setLanguage('en');
+    const fixture = TestBed.createComponent(BandChartComponent);
+    fixture.componentRef.setInput('values', [400, 420, 300]);
+    fixture.componentRef.setInput('band', { median: 410, low: 380, high: 440 });
+    fixture.componentRef.setInput('label', 'Sleep duration');
+    fixture.componentRef.setInput('dates', ['2026-11-01', '2026-11-02', '2026-11-03']);
+    fixture.componentRef.setInput('format', (v: number) => `${v} min`);
+    fixture.componentRef.setInput('openable', () => true);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('svg')?.getAttribute('aria-label')).toBe(
+      'Sleep duration, last 3 days: 1 days outside your normal range. Tap a point, or use the arrow keys, to read a day',
+    );
+    fixture.componentInstance.select(2);
+    fixture.detectChanges();
+    expect(root.querySelector('.readout p')?.textContent).toContain('300 min · below your range');
+    expect(root.querySelector('.open')?.textContent).toBe('Open the day');
   });
 });

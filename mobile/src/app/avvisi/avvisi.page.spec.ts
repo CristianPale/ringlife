@@ -4,6 +4,7 @@ import { provideRouter } from '@angular/router';
 import { AlertEvent } from './alerts.model';
 import { AlertsService, ServiceAlert } from './alerts.service';
 import { AvvisiPage } from './avvisi.page';
+import { setLanguage } from '../i18n/language';
 
 describe('AvvisiPage', () => {
   function event(id: string, day: string, level: 'attenzione' | 'alto', seenAt: number | null = null): AlertEvent {
@@ -42,5 +43,18 @@ describe('AvvisiPage', () => {
   it('says when there is nothing', async () => {
     const { root } = await render([]);
     expect(root.querySelector('.empty')?.textContent).toContain('Nessun avviso');
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('shows the page in English, with the medical disclaimer', async () => {
+      setLanguage('en');
+      const { root } = await render([]);
+      expect(root.querySelector('ion-title')?.textContent).toBe('Alerts');
+      expect(root.querySelector('.empty')?.textContent).toBe('No alerts in the last 30 days.');
+      expect(root.querySelector('a.settings')?.textContent).toBe('Alert settings');
+      expect(root.querySelector('.disclaimer')?.textContent).toContain('not a medical device');
+    });
   });
 });

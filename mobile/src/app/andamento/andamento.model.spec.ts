@@ -1,3 +1,4 @@
+import { setLanguage } from '../i18n/language';
 import {
   activeHours,
   average,
@@ -106,5 +107,17 @@ describe('band chart geometry', () => {
   it('handles a flat series without dividing by zero', () => {
     const g = bandGeometry([50, 50, 50], { median: 50, low: 50, high: 50 });
     expect(g.points.every((p) => Number.isFinite(p.y))).toBe(true);
+  });
+});
+
+describe('andamento model in English', () => {
+  afterEach(() => setLanguage('it'));
+
+  it('writes the temperature with a decimal point', () => {
+    setLanguage('en');
+    expect(formatSignedTemperature(0.24)).toBe('+0.2 °C');
+    expect(formatSignedTemperature(-0.31)).toBe('-0.3 °C');
+    setLanguage('it');
+    expect(formatSignedTemperature(0.24)).toBe('+0,2 °C');
   });
 });

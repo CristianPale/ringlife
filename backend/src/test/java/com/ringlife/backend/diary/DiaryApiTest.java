@@ -183,6 +183,17 @@ class DiaryApiTest {
     }
 
     @Test
+    void storesAndReadsBackAnEnergyAnswer() throws Exception {
+        send(body("{\"id\":\"en1\",\"ts\":" + T0 + ",\"kind\":\"energy\",\"level\":4}", "", "", ""))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/devices/" + device + "/diary").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.entries[0].kind").value("energy"))
+                .andExpect(jsonPath("$.entries[0].level").value(4))
+                .andExpect(jsonPath("$.entries[0].drink").doesNotExist());
+    }
+
+    @Test
     void anEmptyDiaryReadsAsEmptyLists() throws Exception {
         mvc.perform(get("/api/v1/devices/" + device + "/diary").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
@@ -238,6 +249,9 @@ class DiaryApiTest {
             "{\"id\":\"b\",\"ts\":" + T0 + ",\"kind\":\"sport\"}",
             "{\"id\":\"b\",\"ts\":" + T0 + ",\"kind\":\"caffeine\",\"drink\":\"wine\"}",
             "{\"id\":\"b\",\"ts\":" + T0 + ",\"kind\":\"alcohol\"}",
+            "{\"id\":\"b\",\"ts\":" + T0 + ",\"kind\":\"energy\"}",
+            "{\"id\":\"b\",\"ts\":" + T0 + ",\"kind\":\"energy\",\"level\":0}",
+            "{\"id\":\"b\",\"ts\":" + T0 + ",\"kind\":\"energy\",\"level\":6}",
             "{\"id\":\"b\",\"ts\":" + T0 + ",\"kind\":\"note\",\"text\":\"  \"}",
             "{\"id\":\"b\",\"ts\":" + T0 + ",\"kind\":\"note\",\"text\":\"" + "x".repeat(1001) + "\"}",
             "{\"id\":\"bad id!\",\"ts\":" + T0 + ",\"kind\":\"caffeine\",\"drink\":\"tea\"}",

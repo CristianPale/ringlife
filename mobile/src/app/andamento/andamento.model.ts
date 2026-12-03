@@ -1,3 +1,5 @@
+import { formatDecimal } from '../i18n/i18n';
+
 export type Period = 7 | 30 | 90;
 
 export const PERIODS: readonly Period[] = [7, 30, 90];
@@ -85,10 +87,10 @@ export function activeHours(stepsByHour: readonly number[]): number {
   return stepsByHour.filter((steps) => steps >= ACTIVE_HOUR_STEPS).length;
 }
 
-/** «+0,2 °C», «-0,3 °C», «0,0 °C». */
+/** «+0,2 °C», «-0,3 °C», «0,0 °C»; in inglese con il punto, «+0.2 °C». */
 export function formatSignedTemperature(value: number): string {
   const rounded = Math.round(value * 10) / 10;
-  const text = Math.abs(rounded).toFixed(1).replace('.', ',');
+  const text = formatDecimal(Math.abs(rounded), 1);
   if (rounded > 0) {
     return `+${text} °C`;
   }

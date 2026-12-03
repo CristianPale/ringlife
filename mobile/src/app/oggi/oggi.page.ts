@@ -6,8 +6,9 @@ import { EntryChoice, EntrySheetComponent } from '../diary/entry-sheet.component
 import { EpisodeViewComponent } from '../diary/episode-view.component';
 import { HeadacheSheetComponent, HeadacheStart } from '../diary/headache-sheet.component';
 import { HeadacheService } from '../diary/headache.service';
-import { AlcoholDrink, CaffeineDrink, JournalEntry } from '../diary/journal.model';
-import { ALCOHOL_OPTIONS, CAFFEINE_OPTIONS, confirmationText } from '../diary/journal-labels';
+import { AlcoholDrink, CaffeineDrink, JournalEntry, energyLevelOf } from '../diary/journal.model';
+import { ALCOHOL_OPTIONS, CAFFEINE_OPTIONS, ENERGY_OPTIONS, confirmationText } from '../diary/journal-labels';
+import { energyLine } from '../plugins/energy-curve';
 import { JournalService } from '../diary/journal.service';
 import { NoteChoice, NoteSheetComponent } from '../diary/note-sheet.component';
 import { GiroComponent } from '../livella/giro.component';
@@ -18,19 +19,19 @@ import { RevealDirective } from '../shared/reveal.directive';
 import { MovementRowComponent } from './movement-row.component';
 import { OggiDataService } from './oggi-data.service';
 import { ScoreRowComponent } from './score-row.component';
-import { nightsToGoText } from '../indici/calibration';
 import { InfoLinkComponent } from '../guida/info-link.component';
 import { AlertsService } from '../avvisi/alerts.service';
 import { PLUGIN_GUIDE, GuideTopicId } from '../guida/guide';
+import { dateFormat, t, tp } from '../i18n/i18n';
 
-type SheetKind = 'headache' | 'caffeine' | 'alcohol' | 'note';
+type SheetKind = 'headache' | 'caffeine' | 'alcohol' | 'energy' | 'note';
 
 const CONFIRMATION_MS = 8000;
 const CLOCK_MS = 60_000;
 
 /** Prima lettera maiuscola: «martedì 3 novembre» → «Martedì 3 novembre». */
 export function formatDay(date: Date): string {
-  const text = new Intl.DateTimeFormat('it-IT', {
+  const text = dateFormat({
     weekday: 'long',
     day: 'numeric',
     month: 'long',
@@ -70,7 +71,8 @@ const INTRO_MS = 2800;
   template: `
     <ion-content [fullscreen]="true">
       <!-- Tira per aggiornare: il segnale è il marchio che gira in cima (SyncIndicator), non il cerchio di Ionic. -->
-      <ion-refresher slot="fixed" (ionRefresh)="pull($event)">
+      <!-- Spento mentre il dito legge il giro: scorrere l'anello non deve rileggere l'anello. -->
+      <ion-refresher slot="fixed" [disabled]="giroReading()" (ionRefresh)="pull($event)">
         <ion-refresher-content [pullingIcon]="null" [refreshingSpinner]="null"></ion-refresher-content>
       </ion-refresher>
       @if (episodeOpen()) {
@@ -86,7 +88,7 @@ const INTRO_MS = 2800;
               <span class="server-note" role="status">{{ note }}</span>
             }
             @if (data().calibration; as c) {
-              <span class="calibration">Dati in calibrazione: {{ nightsText(c.nightsToGo) }}</span>
+              <span class="calibration">{{ tp('oggi.calibration', c.nightsToGo) }}</span>
             }
           </span>
           <span class="header-actions">
@@ -95,7 +97,7 @@ const INTRO_MS = 2800;
             <a
               class="bell"
               routerLink="/avvisi"
-              [attr.aria-label]="unseen() > 0 ? 'Avvisi, ' + unseen() + ' da vedere' : 'Avvisi'"
+              [attr.aria-label]="unseen() > 0 ? t('oggi.alertsUnseen', { count: unseen() }) : t('oggi.alerts')"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"></path>
@@ -109,12 +111,12 @@ const INTRO_MS = 2800;
           <a
             class="ring-button"
             routerLink="/impostazioni"
-            [attr.aria-label]="'Anello e impostazioni, batteria ' + data().batteryPercent + '%' + (charging() ? ', in carica' : '')"
+            [attr.aria-label]="t(charging() ? 'oggi.ringButtonCharging' : 'oggi.ringButton', { percent: data().batteryPercent })"
           >
             <span class="battery">
               <span>{{ data().batteryPercent }}%</span>
               @if (charging()) {
-                <span class="charging-label">in carica</span>
+                <span class="charging-label">{{ t('oggi.charging') }}</span>
               }
             </span>
             @if (charging()) {
@@ -144,21 +146,53 @@ const INTRO_MS = 2800;
 
         <div class="stage">
           <a class="giro-link" routerLink="/indici/recupero">
-            <app-giro [giro]="data().giro" [center]="center()" [play]="ready()"></app-giro>
+            <app-giro
+              [giro]="data().giro"
+              [center]="center()"
+              [play]="ready()"
+              (readingChange)="giroReading.set($event)"
+            ></app-giro>
           </a>
-          <ul class="legend after-ring" aria-label="Legenda del giro">
-            <li><span class="key key-sleep" aria-hidden="true"></span>sonno</li>
-            <li><span class="key key-usual" aria-hidden="true"></span>il tuo solito</li>
-            @if (data().giro.caffeine) {
-              <li><span class="key key-caffeine" aria-hidden="true"></span>caffeina</li>
+          @if (energyText(); as line) {
+            <!-- Energia prevista (docs/adr/0052): il prossimo calo o picco, dalla curva e dall'orologio del telefono. -->
+            @if (alertsOn()) {
+              <a class="energy-line after-ring" routerLink="/plugin/energy">
+                <span class="energy-text">
+                  @for (part of line; track $index) {
+                    <span>{{ part }}</span>
+                  }
+                </span>
+                <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
+              </a>
+            } @else {
+              <p class="energy-line after-ring">
+                <span class="energy-text">
+                  @for (part of line; track $index) {
+                    <span>{{ part }}</span>
+                  }
+                </span>
+              </p>
             }
-            <li><span class="key key-now" aria-hidden="true"></span>adesso</li>
+          }
+          <ul class="legend after-ring" [attr.aria-label]="t('oggi.legend')">
+            <li><span class="key key-sleep" aria-hidden="true"></span>{{ t('oggi.legend.sleep') }}</li>
+            <li><span class="key key-usual" aria-hidden="true"></span>{{ t('oggi.legend.usual') }}</li>
+            @if (data().giro.caffeine) {
+              <li><span class="key key-caffeine" aria-hidden="true"></span>{{ t('oggi.legend.caffeine') }}</li>
+            }
+            @if (data().giro.energy) {
+              <li>
+                <span class="key key-energy" aria-hidden="true"></span>
+                {{ t('oggi.legend.energy') }}
+              </li>
+            }
+            <li><span class="key key-now" aria-hidden="true"></span>{{ t('oggi.legend.now') }}</li>
             <li class="legend-info"><app-info topic="giro"></app-info></li>
           </ul>
         </div>
 
         <div class="rest">
-        <section class="summary" aria-label="Riepilogo" appReveal="riepilogo">
+        <section class="summary" [attr.aria-label]="t('oggi.summaryLabel')" appReveal="riepilogo">
           <h1 class="summary-main">
             @for (part of data().summary; track $index) {
               <span [attr.data-tone]="part.tone ?? null">{{ part.text }}</span>
@@ -173,35 +207,35 @@ const INTRO_MS = 2800;
           }
         </section>
 
-        <section class="indices" aria-label="Indici">
+        <section class="indices" [attr.aria-label]="t('oggi.indicesLabel')">
           <a class="row-link" routerLink="/tabs/sonno" appReveal="riga-sonno">
             @if (data().sonno; as row) {
               <app-score-row [row]="row"></app-score-row>
             } @else {
-              <p class="row-empty"><span class="name">Sonno</span> Nessun dato ancora</p>
+              <p class="row-empty"><span class="name">{{ t('oggi.name.sonno') }}</span> {{ t('oggi.noData') }}</p>
             }
           </a>
           <a class="row-link" routerLink="/indici/movimento" appReveal="riga-movimento">
             @if (movement(); as row) {
               <app-movement-row [row]="row"></app-movement-row>
             } @else {
-              <p class="row-empty"><span class="name">Movimento</span> Nessun dato ancora</p>
+              <p class="row-empty"><span class="name">{{ t('oggi.name.movimento') }}</span> {{ t('oggi.noData') }}</p>
             }
           </a>
           <a class="row-link" routerLink="/indici/stress" appReveal="riga-stress">
             @if (data().stress; as row) {
               <app-score-row [row]="row"></app-score-row>
             } @else {
-              <p class="row-empty"><span class="name">Stress</span> Nessun dato ancora</p>
+              <p class="row-empty"><span class="name">{{ t('oggi.name.stress') }}</span> {{ t('oggi.noData') }}</p>
             }
           </a>
         </section>
         <p class="index-note" appReveal="nota-indici">
-          Gli indici vanno da 0 a 100: più alto è meglio. <app-info topic="come-leggere"></app-info>
+          {{ t('oggi.indexNote') }} <app-info topic="come-leggere"></app-info>
         </p>
         @if (pluginGroups().length > 0) {
           <section class="plugins" aria-labelledby="per-oggi">
-            <h2 id="per-oggi" class="section-title">Per oggi</h2>
+            <h2 id="per-oggi" class="section-title">{{ t('oggi.forToday') }}</h2>
             <ul class="plugin-rows">
               @for (group of pluginGroups(); track group.id) {
                 <!-- Una riga per plugin (docs/adr/0041): la sintesi e il tocco verso tutte le card. -->
@@ -213,7 +247,7 @@ const INTRO_MS = 2800;
                   <a
                     class="plugin-link"
                     [routerLink]="'/plugin/' + group.id"
-                    [attr.aria-label]="group.name + ': ' + (group.headline?.value ?? 'apri i dettagli')"
+                    [attr.aria-label]="group.name + ': ' + (group.headline?.value ?? t('oggi.pluginDetails'))"
                   >
                     @if (group.headline; as h) {
                       <span class="plugin-value" [attr.data-tone]="h.tone">
@@ -231,7 +265,7 @@ const INTRO_MS = 2800;
           </section>
         }
 
-        <p class="disclaimer" appReveal="avviso">RingLife non è un dispositivo medico. Stime e suggerimenti non sono diagnosi.</p>
+        <p class="disclaimer" appReveal="avviso">{{ t('oggi.disclaimer') }}</p>
         </div>
       </main>
 
@@ -245,14 +279,14 @@ const INTRO_MS = 2800;
         (click)="open('headache')"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
-        Registra
+        {{ t('oggi.register') }}
       </button>
       }
 
       @if (confirmation(); as saved) {
         <div class="undo" slot="fixed" role="status">
           <span>{{ saved.text }}</span>
-          <button type="button" (click)="undo(saved.id)">Annulla</button>
+          <button type="button" (click)="undo(saved.id)">{{ t('oggi.undo') }}</button>
         </div>
       }
     </ion-content>
@@ -265,8 +299,8 @@ const INTRO_MS = 2800;
           }
           @case ('caffeine') {
             <app-entry-sheet
-              title="Caffeina"
-              question="Che cosa hai preso?"
+              [title]="t('oggi.sheet.caffeine')"
+              [question]="t('oggi.sheet.caffeineQuestion')"
               [options]="caffeineOptions"
               (chosen)="addCaffeine($event)"
               (cancelled)="close()"
@@ -274,10 +308,20 @@ const INTRO_MS = 2800;
           }
           @case ('alcohol') {
             <app-entry-sheet
-              title="Alcol"
-              question="Che cosa hai bevuto?"
+              [title]="t('oggi.sheet.alcohol')"
+              [question]="t('oggi.sheet.alcoholQuestion')"
               [options]="alcoholOptions"
               (chosen)="addAlcohol($event)"
+              (cancelled)="close()"
+            ></app-entry-sheet>
+          }
+          @case ('energy') {
+            <app-entry-sheet
+              [title]="t('oggi.sheet.energy')"
+              [question]="t('oggi.sheet.energyQuestion')"
+              [options]="energyOptions"
+              [hint]="t('oggi.sheet.energyHint')"
+              (chosen)="addEnergy($event)"
               (cancelled)="close()"
             ></app-entry-sheet>
           }
@@ -324,13 +368,14 @@ export class OggiPage {
     const movimento = this.data().movimento;
     return movimento ? { steps: movimento.steps, goal: this.settings.settings().stepsGoal } : null;
   });
-  protected readonly nightsText = nightsToGoText;
+  protected readonly t = t;
+  protected readonly tp = tp;
   /** Il Recupero al centro del giro. */
   protected readonly center = computed(() => {
     const recupero = this.data().recupero;
     return recupero
       ? { label: recupero.label, value: recupero.value, deviation: recupero.deviation }
-      : { label: 'Recupero', value: null, deviation: null };
+      : { label: t('oggi.name.recupero'), value: null, deviation: null };
   });
   private readonly fullSync = inject(FullSyncService);
 
@@ -346,11 +391,27 @@ export class OggiPage {
   }
 
   protected readonly sheet = signal<SheetKind | null>(null);
+  /** Il dito sta leggendo il giro: «tira per aggiornare» è spento. */
+  protected readonly giroReading = signal(false);
   /** Con una cefalea aperta Oggi è sostituita dall'episodio in corso. */
   protected readonly episodeOpen = computed(() => this.headaches.active() !== null);
 
   protected readonly caffeineOptions = CAFFEINE_OPTIONS;
   protected readonly alcoholOptions = ALCOHOL_OPTIONS;
+  protected readonly energyOptions = ENERGY_OPTIONS;
+
+  /**
+   * Le righe sotto il giro con l'energia prevista, `null` senza il plugin (docs/adr/0052): l'energia adesso sopra, il
+   * prossimo evento sotto, con la maiuscola.
+   */
+  protected readonly energyText = computed(() => {
+    const giro = this.data().giro;
+    return giro.energy
+      ? energyLine(giro.energy, giro.nowMin)
+          .split(' · ')
+          .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+      : null;
+  });
 
   /** Conferma dell'ultima voce, con «Annulla» per un tocco sbagliato. Sparisce da sola. */
   protected readonly confirmation = signal<{ id: string; text: string } | null>(null);
@@ -403,6 +464,14 @@ export class OggiPage {
   protected async addAlcohol(choice: EntryChoice): Promise<void> {
     this.close();
     this.confirm(await this.journal.addAlcohol(choice.code as AlcoholDrink, choice.at));
+  }
+
+  protected async addEnergy(choice: EntryChoice): Promise<void> {
+    this.close();
+    const level = energyLevelOf(Number(choice.code));
+    if (level !== null) {
+      this.confirm(await this.journal.addEnergy(level, choice.at));
+    }
   }
 
   protected async addNote(choice: NoteChoice): Promise<void> {

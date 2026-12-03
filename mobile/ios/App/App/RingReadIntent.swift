@@ -14,11 +14,11 @@ struct RingReadIntent: AppIntent {
         let active = await MainActor.run { UIApplication.shared.applicationState == .active }
         if active {
             RingCollector.recordSkipped(source: "shortcut", outcome: "app_active")
-            return .result(dialog: "RingLife è aperta: legge l'anello da sé.")
+            return .result(dialog: IntentDialog(stringLiteral: AppTexts.shortcutAppActive))
         }
         if RingCollector.isUnlinked {
             RingCollector.recordSkipped(source: "shortcut", outcome: "unlinked")
-            return .result(dialog: "L'anello è scollegato da RingLife: ricollegalo da Impostazioni nell'app.")
+            return .result(dialog: IntentDialog(stringLiteral: AppTexts.shortcutUnlinked))
         }
         // 20 secondi per la lettura e 8 per la catena: invio e avvisi senza aprire l'app (docs/adr/0048).
         let (saved, outcome) = await withCheckedContinuation { (continuation: CheckedContinuation<(Bool, String), Never>) in
@@ -37,30 +37,10 @@ struct RingReadIntent: AppIntent {
                 }
             }
             let partial = await MainActor.run { RingCollector.shared.lastPartial }
-            let read = partial ? "Anello letto in parte (tempo scaduto)" : "Anello letto"
-            if chain == "alerts" || chain == "uploaded" {
-                return .result(dialog: "\(read) e dati inviati al server di casa.")
-            }
-            return .result(dialog: "\(read).")
+            let uploaded = chain == "alerts" || chain == "uploaded"
+            return .result(dialog: IntentDialog(stringLiteral: AppTexts.shortcutRead(partial: partial, uploaded: uploaded)))
         }
-        return .result(dialog: "Anello non letto (\(RingReadIntent.reason(outcome))). Il motivo resta in Impostazioni › Anello.")
-    }
-}
-
-@available(iOS 16.0, *)
-extension RingReadIntent {
-    /// Il motivo in poche parole; il dettaglio (a che punto si è fermata) lo mostra l'app.
-    static func reason(_ outcome: String) -> String {
-        switch outcome {
-        case "time_limit": return "tempo scaduto"
-        case "ring_not_found": return "il telefono non trova l'anello"
-        case "connect_failed": return "collegamento non riuscito"
-        case "bluetooth_off": return "Bluetooth spento"
-        case "bluetooth_unauthorized": return "manca il permesso Bluetooth"
-        case "busy": return "un'altra lettura in corso"
-        case "expired", "app_reading": return "interrotta"
-        default: return "errore"
-        }
+        return .result(dialog: IntentDialog(stringLiteral: AppTexts.shortcutNotRead(outcome: outcome)))
     }
 }
 

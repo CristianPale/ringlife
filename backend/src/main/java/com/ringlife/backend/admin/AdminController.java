@@ -62,13 +62,13 @@ class AdminController {
     PurgeResponse purge(
             @RequestHeader(value = "X-Pairing-Secret", required = false) String given, @RequestBody PurgeRequest request) {
         if (secret.isBlank()) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "Non disponibile");
+            throw new ApiException(HttpStatus.NOT_FOUND, "error.unavailable");
         }
         if (given == null || !MessageDigest.isEqual(given.getBytes(StandardCharsets.UTF_8), secret.getBytes(StandardCharsets.UTF_8))) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "Segreto non valido");
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "error.invalidSecret");
         }
         if (request.before() == null || request.before() <= 0) {
-            throw ApiException.badRequest("Campo obbligatorio: before (millisecondi)");
+            throw ApiException.badRequest("error.requiredBefore");
         }
         long before = request.before();
 

@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { PLAIN_STORE } from '../api/key-value-store';
 import { InMemoryKeyValueStore } from '../api/testing';
 import { MAX_SESSIONS, SessionHistoryService, perSecond, sessionSummary } from './session-history.service';
+import { setLanguage } from '../i18n/language';
 
 describe('SessionHistoryService', () => {
   function setup(store = new InMemoryKeyValueStore()) {
@@ -91,5 +92,23 @@ describe('SessionHistoryService', () => {
     expect(history.sessions().map((s) => s.mode)).toEqual(['allenamento', 'allenamento']);
     expect(history.sessions()[1].activity).toBeUndefined();
     expect(history.trainings()).toHaveLength(2);
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('summarises a session in English', () => {
+      setLanguage('en');
+      const samples = [
+        { t: 0, bpm: 100 },
+        { t: 1000, bpm: 140 },
+      ];
+      expect(sessionSummary({ id: 'a', mode: 'allenamento', start: 0, durationMs: 300_000, samples, activity: 'corsa' })).toBe(
+        'Running, 5 min · average 120, max 140',
+      );
+      expect(sessionSummary({ id: 'b', mode: 'respirazione', start: 0, durationMs: 60_000, samples })).toMatch(
+        /^1 min · heart rate from \d+ to \d+$/,
+      );
+    });
   });
 });

@@ -1,4 +1,5 @@
 import { Component, computed, input } from '@angular/core';
+import { tp } from '../i18n/i18n';
 import { HIGH_STRESS, WAKING_FROM, WAKING_TO } from './stress.model';
 
 const WIDTH = 340;
@@ -72,7 +73,7 @@ export class HourlyStressComponent {
   protected readonly summary = computed(() => {
     const shown = this.values().slice(WAKING_FROM, WAKING_TO).filter((v): v is number => v !== null);
     const high = shown.filter((v) => v >= HIGH_STRESS).length;
-    return `Stress ora per ora: ${high} ${high === 1 ? 'ora' : 'ore'} con stress alto (${HIGH_STRESS} o più) su ${shown.length} con misure`;
+    return tp('indici.hourly.summary', high, { threshold: HIGH_STRESS, total: shown.length });
   });
 
   private yFor(value: number): number {

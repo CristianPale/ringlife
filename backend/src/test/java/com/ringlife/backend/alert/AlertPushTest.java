@@ -42,6 +42,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import com.ringlife.backend.compute.ComputeSettings;
+import com.ringlife.backend.i18n.DeviceLanguages;
+import com.ringlife.backend.i18n.Language;
 import com.ringlife.backend.device.TokenService;
 import com.ringlife.backend.push.ApnsSettings;
 import com.ringlife.backend.push.PushRegistration;
@@ -163,6 +165,9 @@ class AlertPushTest {
 
     @Autowired
     ComputeSettings compute;
+
+    @Autowired
+    DeviceLanguages languages;
 
     private String device;
     private String token;
@@ -479,6 +484,39 @@ class AlertPushTest {
     }
 
     @Test
+    void anEnglishDeviceGetsEnglishEventsAndPushWordsWhileHomeAssistantStaysItalian() throws Exception {
+        registered();
+        putConfig("{ \"settings\": { \"homeAssistant\": true } }");
+        languages.set(device, Language.EN);
+        for (int i = 0; i < 3; i++) {
+            score(TODAY.minusDays(i), "recovery", 60);
+        }
+        temperatureEvent();
+
+        push.sendDue();
+        Message message = sent().get(0);
+        assertThat(message.title()).isEqualTo("2 alerts");
+        assertThat(message.body()).isEqualTo("Low Recovery for 3 days; Night temperature above your usual.");
+        assertThat(message.fallback()).isEqualTo("RingLife alert");
+
+        assertThat(alerts.homeAssistantSummary(device).orElseThrow().title())
+                .isIn("Recupero basso da 3 giorni", "Temperatura della notte sopra il tuo solito");
+
+        // A stored event keeps the language it was written in.
+        languages.set(device, Language.IT);
+        assertThat(jdbc.queryForList("SELECT title FROM alert_event WHERE device_id = ? ORDER BY rule_id", String.class, device))
+                .containsExactly("Low Recovery for 3 days", "Night temperature above your usual");
+    }
+
+    @Test
+    void anItalianDeviceKeepsTheItalianFallback() throws Exception {
+        registered();
+        temperatureEvent();
+        push.sendDue();
+        assertThat(sent().get(0).fallback()).isEqualTo("Avviso di RingLife");
+    }
+
+    @Test
     void anEventOlderThanThreeDaysIsNeverPushed() throws Exception {
         registered();
         long old = NOON.minus(Duration.ofDays(3)).minusSeconds(60).toEpochMilli();
@@ -574,7 +612,7 @@ class AlertPushTest {
         registered();
         temperatureEvent();
         AlertPush off = new AlertPush(repository, registrations, new ApnsSettings((ECPrivateKey) null, "", "", "com.ringlife.app", ""),
-                APPLE, compute, CLOCK, JSON);
+                APPLE, compute, languages, CLOCK, JSON);
         assertThat(off.activeFor(device)).isFalse();
         assertThat(off.plan(off.activeFor(device), "notifica", null, AlertCatalog.DEFAULT_SETTINGS, NOON.toEpochMilli()))
                 .isEqualTo(new AlertPush.Plan("none", null));

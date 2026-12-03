@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { setLanguage } from '../i18n/language';
 import { ApiError, describeApiError, toApiError } from './api-error';
 
 const http = (status: number) => new HttpErrorResponse({ status });
@@ -33,5 +34,17 @@ describe('api error', () => {
     }
     expect(describeApiError('unauthorized')).toContain('segreto');
     expect(describeApiError('disabled')).toContain('disattivata');
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('says what to do in English', () => {
+      setLanguage('en');
+      expect(describeApiError('offline')).toBe(
+        'The server is not responding. Check the address and that the phone is on your home network or on Tailscale.',
+      );
+      expect(describeApiError('unauthorized')).toContain('secret');
+    });
   });
 });

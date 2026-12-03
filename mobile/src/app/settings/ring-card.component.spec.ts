@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { RingDeviceService } from '../ring/ring-device.service';
 import { RingSyncService } from '../ring/ring-sync.service';
 import { RingCardComponent } from './ring-card.component';
+import { setLanguage } from '../i18n/language';
 
 describe('RingCardComponent', () => {
   async function render() {
@@ -51,5 +52,20 @@ describe('RingCardComponent', () => {
     await settle();
     expect(devices.device()).toBeNull();
     expect(root.querySelector('.action')?.textContent?.trim()).toBe('Collega dispositivo');
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('switches the card to English live', async () => {
+      const { root, devices, settle } = await render();
+      await devices.unlink();
+      await settle();
+      setLanguage('en');
+      await settle();
+      expect(root.querySelector('.status')?.textContent).toBe('Disconnected from RingLife');
+      expect(root.querySelector('.action')?.textContent?.trim()).toBe('Reconnect');
+      expect(root.querySelector('.forget')?.textContent?.trim()).toBe('Use another ring');
+    });
   });
 });

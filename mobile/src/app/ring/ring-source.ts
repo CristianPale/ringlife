@@ -2,6 +2,7 @@ import { SamplePayload, SleepSessionPayload } from '../api/api.model';
 import { RingSettings } from '../settings/settings.model';
 import { RingDeviceInfo } from './ring-device.model';
 import { MeasureKind } from './measure.model';
+import { t } from '../i18n/i18n';
 
 /** Ciò che l'anello ha dato in una lettura, già nei formati dell'API. */
 export interface RingReading {
@@ -16,7 +17,7 @@ export interface BatteryStatus {
   charging: boolean;
 }
 
-/** Perché una lettura dell'anello non è riuscita. Ogni codice ha un messaggio in italiano. */
+/** Perché una lettura dell'anello non è riuscita. Ogni codice ha un messaggio, in italiano e in inglese (`ring.error.*`). */
 export type RingErrorCode =
   | 'permission_denied'
   | 'bluetooth_off'
@@ -41,23 +42,8 @@ export class RingError extends Error {
   }
 }
 
-const RING_MESSAGES: Record<RingErrorCode, string> = {
-  permission_denied: 'Manca il permesso Bluetooth. Consentilo dalle impostazioni del telefono.',
-  bluetooth_off: 'Il Bluetooth è spento. Accendilo e riprova.',
-  ring_not_found:
-    "Non trovo l'anello. Avvicinalo al telefono e controlla che sia carico. Se non basta, spegni e riaccendi il Bluetooth del telefono e riprova.",
-  connection_timeout: "L'anello non ha risposto in tempo. Riprova tra poco.",
-  disconnected: "L'anello si è scollegato durante la lettura. Tienilo vicino al telefono e riprova.",
-  ring_busy: "L'anello è collegato a un'altra app (per esempio l'app del produttore). Chiudila e riprova.",
-  not_linked: "L'anello è scollegato da RingLife. Ricollegalo da Impostazioni.",
-  unsupported: 'Questo telefono non può leggere l\'anello.',
-  measure_failed: "L'anello non è riuscito a misurare. Controlla che sia ben indossato, tieni ferma la mano e riprova.",
-  cancelled: 'Lettura annullata.',
-  unknown: "Lettura dell'anello non riuscita.",
-};
-
 export function describeRingError(error: unknown): string {
-  const base = RING_MESSAGES[error instanceof RingError ? error.code : 'unknown'];
+  const base = t(`ring.error.${error instanceof RingError ? error.code : 'unknown'}`);
   // Il dettaglio (per esempio quale comando non ha avuto risposta) serve a capire dove si è fermato.
   return error instanceof RingError && error.message !== error.code ? `${base} (${error.message})` : base;
 }

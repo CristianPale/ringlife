@@ -10,6 +10,7 @@ import { SettingsService } from '../settings/settings.service';
 import { dayName } from '../shared/day-history';
 import { celsiusText, dayChart, romeDay, temperatureDay, timeText } from './temperatura.model';
 import { InfoLinkComponent } from '../guida/info-link.component';
+import { t, tp } from '../i18n/i18n';
 
 const CHART_W = 340;
 const CHART_H = 120;
@@ -27,29 +28,27 @@ const CHART_H = 120;
     <ion-header [translucent]="false">
       <ion-toolbar>
         <ion-buttons slot="start">
-          <ion-back-button defaultHref="/tabs/oggi" text="" aria-label="Indietro a Oggi"></ion-back-button>
+          <ion-back-button defaultHref="/tabs/oggi" text="" [attr.aria-label]="t('temperatura.backToToday')"></ion-back-button>
         </ion-buttons>
-        <ion-title>Temperatura</ion-title>
+        <ion-title>{{ t('temperatura.title') }}</ion-title>
       </ion-toolbar>
     </ion-header>
     <ion-content>
       <main class="page">
         @if (latest(); as last) {
-          <section class="hero" aria-label="Ultima misura">
-            <p class="eyebrow">Ultima misura dell'anello</p>
+          <section class="hero" [attr.aria-label]="t('temperatura.lastLabel')">
+            <p class="eyebrow">{{ t('temperatura.lastEyebrow') }}</p>
             <p class="value"><span class="number">{{ celsius(last.celsius) }}</span> <span class="unit">°C</span></p>
             <p class="when">{{ lastWhen() }}</p>
           </section>
         } @else {
-          <section class="hero" aria-label="Ultima misura">
-            <p class="eyebrow">Nessuna misura ancora</p>
+          <section class="hero" [attr.aria-label]="t('temperatura.lastLabel')">
+            <p class="eyebrow">{{ t('temperatura.noneEyebrow') }}</p>
             <p class="plain">
               @if (temperatureOn()) {
-                L'anello la misura da solo ogni 30 minuti mentre lo porti e compare qui dopo la prossima lettura. Per
-                averla adesso tocca «Misura ora».
+                {{ t('temperatura.noneAutoOn') }}
               } @else {
-                La misura automatica della temperatura è spenta. Accendila in Impostazioni › Anello, oppure tocca
-                «Misura ora».
+                {{ t('temperatura.noneAutoOff') }}
               }
             </p>
           </section>
@@ -59,17 +58,16 @@ const CHART_H = 120;
           <app-measure-control kind="temperature"></app-measure-control>
           <p class="hint">
             @if (ringSync.measuring() === 'temperature') {
-              Tieni l'anello al dito e la mano ferma: la misura dura circa 30 secondi.
+              {{ t('temperatura.measuringHint') }}
             } @else {
-              L'anello misura adesso la temperatura del dito, in circa 30 secondi. Da solo ne prende una ogni 30 minuti
-              mentre lo porti.
+              {{ t('temperatura.idleHint') }}
             }
           </p>
         </div>
 
         @if (today(); as day) {
           <section aria-labelledby="oggi">
-            <h2 id="oggi" class="section-title">Oggi</h2>
+            <h2 id="oggi" class="section-title">{{ t('temperatura.today') }}</h2>
             <svg class="chart" [attr.viewBox]="'0 0 ' + chartW + ' ' + chartH" role="img" [attr.aria-label]="chartSummary()">
               <polyline class="line" [attr.points]="chart()!.line"></polyline>
               @for (p of chart()!.points; track $index) {
@@ -78,28 +76,28 @@ const CHART_H = 120;
             </svg>
             <div class="axis" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
             <ul class="facts">
-              <li><span>Misure di oggi</span><strong>{{ day.readings.length }}</strong></li>
-              <li><span>La più bassa</span><strong>{{ celsius(day.min.celsius) }} °C alle {{ time(day.min.ts) }}</strong></li>
-              <li><span>La più alta</span><strong>{{ celsius(day.max.celsius) }} °C alle {{ time(day.max.ts) }}</strong></li>
+              <li><span>{{ t('temperatura.todayCount') }}</span><strong>{{ day.readings.length }}</strong></li>
+              <li>
+                <span>{{ t('temperatura.lowest') }}</span><strong>{{ reading(day.min.celsius, day.min.ts) }}</strong>
+              </li>
+              <li>
+                <span>{{ t('temperatura.highest') }}</span><strong>{{ reading(day.max.celsius, day.max.ts) }}</strong>
+              </li>
             </ul>
           </section>
         }
 
         @if (nightDeviation(); as deviation) {
           <section aria-labelledby="notte">
-            <h2 id="notte" class="section-title">Stanotte <app-info topic="temperatura"></app-info></h2>
+            <h2 id="notte" class="section-title">{{ t('temperatura.night') }} <app-info topic="temperatura"></app-info></h2>
             <p class="plain">
-              <strong>{{ deviation }}</strong> rispetto alla tua media notturna. Per gli indici conta questo scostamento:
-              un aumento può indicare fatica o malessere in arrivo.
+              <strong>{{ deviation }}</strong> {{ t('temperatura.nightText') }}
             </p>
-            <a class="link" routerLink="/tabs/andamento">Andamento della temperatura notturna</a>
+            <a class="link" routerLink="/tabs/andamento">{{ t('temperatura.nightLink') }}</a>
           </section>
         }
 
-        <p class="disclaimer">
-          È la temperatura che l'anello stima dalla pelle del dito: segue bene i cambiamenti, ma non è la misura di un
-          termometro. Per la febbre usa un termometro. RingLife non è un dispositivo medico.
-        </p>
+        <p class="disclaimer">{{ t('temperatura.disclaimer') }}</p>
       </main>
     </ion-content>
   `,
@@ -110,6 +108,7 @@ export class TemperaturaPage {
   private readonly settings = inject(SettingsService);
   protected readonly ringSync = inject(RingSyncService);
 
+  protected readonly t = t;
   protected readonly chartW = CHART_W;
   protected readonly chartH = CHART_H;
   protected readonly latest = this.log.latest;
@@ -120,8 +119,10 @@ export class TemperaturaPage {
     if (!last) {
       return '';
     }
-    const when = `${dayName(romeDay(last.ts), new Date())} alle ${timeText(last.ts)}`.replace(/^./, (c) => c.toUpperCase());
-    return last.manual ? `${when}, misura a comando` : when;
+    const when = t('temperatura.when', { day: dayName(romeDay(last.ts), new Date()), time: timeText(last.ts) }).replace(/^./, (c) =>
+      c.toUpperCase(),
+    );
+    return last.manual ? t('temperatura.whenManual', { when }) : when;
   });
   protected readonly today = computed(() => temperatureDay(this.log.readings(), romeDay(Date.now())));
   protected readonly chart = computed(() => {
@@ -131,7 +132,7 @@ export class TemperaturaPage {
   protected readonly chartSummary = computed(() => {
     const day = this.today();
     return day
-      ? `Temperatura di oggi, ${day.readings.length} misure: da ${celsiusText(day.min.celsius)} a ${celsiusText(day.max.celsius)} gradi`
+      ? tp('temperatura.chart', day.readings.length, { min: celsiusText(day.min.celsius), max: celsiusText(day.max.celsius) })
       : '';
   });
   /** Lo scostamento della notte più recente dalla tua media, dal server. */
@@ -150,7 +151,8 @@ export class TemperaturaPage {
     return celsiusText(value);
   }
 
-  protected time(ts: number): string {
-    return timeText(ts);
+  /** «36,4 °C alle 14:30». */
+  protected reading(celsius: number, ts: number): string {
+    return t('temperatura.reading', { value: celsiusText(celsius), time: timeText(ts) });
   }
 }

@@ -1,3 +1,4 @@
+import { setLanguage } from '../i18n/language';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -189,5 +190,61 @@ describe('AndamentoPage', () => {
     expect(section.querySelectorAll('app-plugin-card')).toHaveLength(1);
     expect(section.querySelector('a.plugin-details')?.getAttribute('href')).toBe('/plugin/social-jetlag');
     expect(section.querySelector('.plugin-name app-info a')?.getAttribute('href')).toBe('/guida/jet-lag-sociale');
+  });
+});
+
+describe('AndamentoPage in English', () => {
+  beforeEach(() => TestBed.configureTestingModule({ providers: [provideRouter([])] }));
+  afterEach(() => setLanguage('it'));
+
+  it('writes the comparison, the charts and the disclaimer in English', async () => {
+    setLanguage('en');
+    await TestBed.configureTestingModule({ imports: [AndamentoPage], providers: diary() }).compileComponents();
+    const fixture = TestBed.createComponent(AndamentoPage);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('h1.title')?.textContent).toBe('Trends');
+    expect(root.querySelector('#confronto')?.textContent).toContain('The last 30 days compared with the previous 30');
+    expect(Array.from(root.querySelectorAll('.compare-name')).map((el) => el.textContent?.trim())).toEqual([
+      'Average sleep',
+      'Average Recovery',
+      'Steps per day',
+      'Headache episodes',
+    ]);
+    for (const delta of Array.from(root.querySelectorAll('.compare-delta')).map((el) => el.textContent?.trim() ?? '')) {
+      expect(delta).toMatch(/ more$| less$|same as the previous period/);
+    }
+    expect(root.querySelector('#fascia')?.textContent).toContain('Last 30 days');
+    expect(Array.from(root.querySelectorAll('app-chip-group .chip')).map((c) => c.textContent?.trim())).toEqual([
+      '7 days',
+      '30 days',
+      '90 days',
+    ]);
+    expect(root.querySelector('app-band-chart svg')?.getAttribute('aria-label')).toContain('last 30 days');
+    expect(root.querySelector('section[aria-labelledby="cuore"]')?.textContent).toContain('your year of birth is needed');
+    expect(root.querySelector('section[aria-labelledby="ieri"] .chart-value')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      '5,470 steps · 11 active hours out of 24',
+    );
+    expect(root.querySelector('.disclaimer')?.textContent).toContain('not a medical device');
+  });
+
+  it('writes the cardio age in English', async () => {
+    const data = { ...ANDAMENTO_SAMPLE, restingHrRecent: Array(14).fill(55), today: new Date('2026-11-18T08:00:00'), source: 'server' as const };
+    await TestBed.configureTestingModule({
+      imports: [AndamentoPage],
+      providers: [...diary(), { provide: ANDAMENTO_DATA, useValue: signal(data) }],
+    }).compileComponents();
+    await TestBed.inject(SettingsService).updateProfile({ birthYear: 1986, sex: 'male' });
+    // Saving the settings applies their language (system = Italian in tests): switch after it.
+    setLanguage('en');
+    const fixture = TestBed.createComponent(AndamentoPage);
+    fixture.detectChanges();
+    const section = (fixture.nativeElement as HTMLElement).querySelector('section[aria-labelledby="cuore"]')!;
+    expect(section.querySelector('.chart-value')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      '21 years · 19 years younger than your age',
+    );
+    expect(section.textContent).toContain('50.1 ml/kg/min');
+    expect(section.textContent).toContain('median of 14 nights');
+    expect(section.textContent).toContain('not an exercise test');
   });
 });

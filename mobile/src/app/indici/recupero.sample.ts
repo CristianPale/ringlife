@@ -9,27 +9,41 @@ import {
 import { Direction } from '../livella/livella';
 import { zoneForScore } from '../oggi/zone';
 import { GLOSSARY, GlossaryEntry } from './glossary';
+import { formatDecimal, t } from '../i18n/i18n';
 
+/**
+ * I testi sono getter: si leggono nella lingua scelta a ogni accesso, così l'esempio segue il cambio di lingua
+ * (docs/adr/0054).
+ */
 function contributor(
   id: ContributorId,
-  label: string,
   score: number,
-  valueText: string,
-  baselineText: string | undefined,
+  valueText: () => string,
+  baselineText: (() => string) | undefined,
   deviation: number,
   direction: Direction,
 ): Contributor {
   const entry: GlossaryEntry = GLOSSARY[id];
   return {
     id,
-    label,
+    get label() {
+      return t(`indici.contributor.${id}`);
+    },
     weight: RECOVERY_WEIGHTS[id],
     score,
     zone: zoneForScore(score),
-    fullName: entry.fullName,
-    help: entry.help,
-    valueText,
-    baselineText,
+    get fullName() {
+      return entry.fullName;
+    },
+    get help() {
+      return entry.help;
+    },
+    get valueText() {
+      return valueText();
+    },
+    get baselineText() {
+      return baselineText?.();
+    },
     deviation,
     direction,
   };
@@ -61,12 +75,26 @@ const RHR_DEVIATION = 0.8;
 const TEMP_DEVIATION = 0;
 
 const contributors: readonly Contributor[] = [
-  contributor('hrv', 'HRV', scoreFromDeviation(HRV_DEVIATION), '43 ms', 'La tua media: 52 ms', HRV_DEVIATION, 'up'),
+  contributor('hrv', scoreFromDeviation(HRV_DEVIATION), () => '43 ms', () => t('indici.yourAverage', { value: '52 ms' }), HRV_DEVIATION, 'up'),
   // Un battito più alto del solito è peggio: nello score lo scostamento si inverte.
-  contributor('hr-riposo', 'Battito a riposo', scoreFromDeviation(-RHR_DEVIATION), '56 bpm', 'La tua media: 54 bpm', RHR_DEVIATION, 'down'),
-  contributor('temperatura', 'Temperatura', scoreFromDeviation(-TEMP_DEVIATION), '+0,0 °C', 'Scostamento dalla tua media', TEMP_DEVIATION, 'neutral'),
-  contributor('sonno', 'Sonno', 62, '62 su 100', undefined, -1.7, 'up'),
-  contributor('stress', 'Stress di ieri', 74, '74 su 100', undefined, 0.2, 'up'),
+  contributor(
+    'hr-riposo',
+    scoreFromDeviation(-RHR_DEVIATION),
+    () => '56 bpm',
+    () => t('indici.yourAverage', { value: '54 bpm' }),
+    RHR_DEVIATION,
+    'down',
+  ),
+  contributor(
+    'temperatura',
+    scoreFromDeviation(-TEMP_DEVIATION),
+    () => `+${formatDecimal(TEMP_DEVIATION)} °C`,
+    () => t('indici.recupero.tempBaseline'),
+    TEMP_DEVIATION,
+    'neutral',
+  ),
+  contributor('sonno', 62, () => t('indici.outOf100', { value: 62 }), undefined, -1.7, 'up'),
+  contributor('stress', 74, () => t('indici.outOf100', { value: 74 }), undefined, 0.2, 'up'),
 ];
 
 const value = recoveryScore(contributors);

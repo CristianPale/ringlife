@@ -14,6 +14,8 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Test;
 
+import com.ringlife.backend.i18n.Texts;
+
 /** Il PDF del report al medico (ADR 0019) su dati sintetici: si rilegge e si controlla il testo. */
 class MigrainePdfTest {
 
@@ -41,6 +43,26 @@ class MigrainePdfTest {
     private static MigraineReport.Data data(List<MigraineReport.EpisodeRow> rows, List<MigraineReport.Recurrence> recurrences) {
         MigraineReport.Summary summary = new MigraineReport.Summary(rows.size(), rows.size(), 8, 6.5, 1, 3, 125L);
         return new MigraineReport.Data(TO.minusDays(89), TO, 90, rows.isEmpty() ? null : summary, rows, recurrences);
+    }
+
+    @Test
+    void inEnglishTheWholeReportIsEnglish() throws IOException {
+        byte[] pdf = new MigrainePdf().render(
+                data(List.of(episode("2026-10-20T07:00:00Z", at("2026-10-20T09:05:00Z"), 8, 2, "a_lot")), List.of()), NOW, ZONE, Texts.EN);
+        String text;
+        try (PDDocument document = Loader.loadPDF(pdf)) {
+            text = new PDFTextStripper().getText(document).replaceAll("\\s+", " ");
+        }
+        assertThat(text)
+                .contains("Headache report")
+                .contains("Period: 07/08/2026 - 04/11/2026 (90 days)")
+                .contains("Generated on 04/11/2026")
+                .contains("It is not a medical document")
+                .contains("no advice on medication or treatment")
+                .contains("Intensity: highest 8 out of 10, average peak 6.5 out of 10.")
+                .contains("Page 1 of 1")
+                .doesNotContain("Report delle cefalee")
+                .doesNotContain("Pagina");
     }
 
     @Test

@@ -20,6 +20,8 @@ import org.springframework.stereotype.Service;
 import com.ringlife.backend.alert.AlertCatalog.Settings;
 import com.ringlife.backend.alert.AlertRepository.PendingPush;
 import com.ringlife.backend.compute.ComputeSettings;
+import com.ringlife.backend.i18n.DeviceLanguages;
+import com.ringlife.backend.i18n.Texts;
 import com.ringlife.backend.push.ApnsSettings;
 import com.ringlife.backend.push.PushRegistration;
 import com.ringlife.backend.push.PushRegistrations;
@@ -35,6 +37,9 @@ import tools.jackson.databind.ObjectMapper;
  * server with the APNs key, waits as `pending` until its time: now, or after `deliverAfter` and after the quiet hours
  * (same rule as the app). Every minute {@link #sendDue()} sends the due ones, one push per device. Errors never reach
  * the evaluation or the scheduler, and the logs never carry a token, a key or a health value.
+ *
+ * <p>Each event keeps the text it was written with; what the push itself adds (grouping, generic lock screen, the
+ * fallback text) follows the device's language at sending time (ADR 0054).
  */
 @Service
 public class AlertPush {
@@ -58,6 +63,7 @@ public class AlertPush {
     private final ApnsSettings apns;
     private final PushSender sender;
     private final ComputeSettings compute;
+    private final DeviceLanguages languages;
     private final Clock clock;
     private final ObjectMapper json;
 
@@ -67,6 +73,7 @@ public class AlertPush {
             ApnsSettings apns,
             PushSender sender,
             ComputeSettings compute,
+            DeviceLanguages languages,
             Clock clock,
             ObjectMapper json) {
         this.repository = repository;
@@ -74,6 +81,7 @@ public class AlertPush {
         this.apns = apns;
         this.sender = sender;
         this.compute = compute;
+        this.languages = languages;
         this.clock = clock;
         this.json = json;
     }
@@ -173,7 +181,7 @@ public class AlertPush {
         }
         Settings settings = repository.settings(deviceId).orElse(AlertCatalog.DEFAULT_SETTINGS);
         List<String> ids = fresh.stream().map(PendingPush::id).toList();
-        Outcome outcome = sender.send(registration.get(), message(fresh, settings));
+        Outcome outcome = sender.send(registration.get(), message(fresh, settings, languages.textsOf(deviceId)));
         switch (outcome.result()) {
             case SENT -> {
                 repository.setPushState(ids, AlertRepository.PUSH_SENT, now);
@@ -203,23 +211,31 @@ public class AlertPush {
      * on any of them asks for the time-sensitive level.
      */
     Message message(List<PendingPush> events, Settings settings) {
+        return message(events, settings, Texts.IT);
+    }
+
+    /** As above, with the push's own words in the language of `t`. */
+    Message message(List<PendingPush> events, Settings settings, Texts t) {
         boolean generic = AlertCatalog.LOCK_GENERIC.equals(settings.lockScreen());
         boolean important = events.stream().anyMatch(e -> AlertCatalog.IMPORTANT.equals(delivery(e)));
         List<String> ids = events.stream().map(PendingPush::id).toList();
         int count = events.size();
+        String fallback = t.get("push.fallback");
         if (generic) {
-            return new Message("RingLife", count == 1 ? "Un nuovo avviso." : count + " nuovi avvisi.", LIST_PAGE, ids, important);
+            return new Message(
+                    "RingLife", count == 1 ? t.get("push.generic.one") : t.get("push.generic.other", count), LIST_PAGE, ids, important,
+                    fallback);
         }
         if (count == 1) {
             PendingPush event = events.get(0);
-            return new Message(event.title(), event.body(), event.route(), ids, important);
+            return new Message(event.title(), event.body(), event.route(), ids, important, fallback);
         }
         List<String> titles = new ArrayList<>(new LinkedHashSet<>(events.stream().map(PendingPush::title).toList()));
         StringBuilder body = new StringBuilder(String.join("; ", titles.subList(0, Math.min(MAX_TITLES, titles.size()))));
         if (titles.size() > MAX_TITLES) {
-            body.append("; e altri ").append(titles.size() - MAX_TITLES);
+            body.append("; ").append(t.get("push.more", titles.size() - MAX_TITLES));
         }
-        return new Message(count + " avvisi", body.append('.').toString(), LIST_PAGE, ids, important);
+        return new Message(t.get("push.count", count), body.append('.').toString(), LIST_PAGE, ids, important, fallback);
     }
 
     /** The delivery the event was created with (stored with its values); `notifica` when missing. */

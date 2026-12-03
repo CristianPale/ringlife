@@ -1,6 +1,8 @@
+import type { CurveCard } from '../plugins/plugin.model';
 import { DayView } from '../api/api.model';
 import { DayRange, localMinutes } from '../livella/giro';
-import { STANDING_LABELS, Standing, standingOf } from '../livella/livella';
+import { Standing, standingOf } from '../livella/livella';
+import { t } from '../i18n/i18n';
 import { nightsProgress } from '../indici/calibration';
 import { bodyRows } from '../sonno/sonno.rows';
 import { MeasureRowData } from '../shared/measure-row.component';
@@ -90,7 +92,13 @@ function stressNow(base: Pick<ScoreRowData, 'domain'>, today: DayView | undefine
   for (let h = hours.length - 1; h >= 0; h--) {
     const value = hours[h];
     if (typeof value === 'number') {
-      return { domain: base.domain, label: `Stress, alle ${String(h).padStart(2, '0')}`, value: Math.round(value), deviation: null, calibrationDays: 0 };
+      return {
+        domain: base.domain,
+        label: t('oggi.stressAt', { hour: String(h).padStart(2, '0') }),
+        value: Math.round(value),
+        deviation: null,
+        calibrationDays: 0,
+      };
     }
   }
   return null;
@@ -98,15 +106,29 @@ function stressNow(base: Pick<ScoreRowData, 'domain'>, today: DayView | undefine
 
 /** Le parole sul tuo solito, con il tono solo quando non è «come al solito». */
 function standingSegment(standing: Standing): SummarySegment {
-  const text = STANDING_LABELS[standing].toLowerCase();
+  const text = t(`oggi.summary.standing.${standing}`);
   return standing === 'solito' ? { text } : { text, tone: standing };
 }
 
-function sentence(subject: string, row: ScoreRowData, closing: string): SummarySegment[] {
-  if (row.deviation === null) {
-    return [{ text: `${subject} è ${row.value} su 100, in calibrazione.${closing}` }];
+/**
+ * Una frase del riepilogo con le parole colorate dentro: ogni lingua ha il suo modello, e `{standing}` dice dove vanno
+ * le parole sul tuo solito (docs/adr/0054). I pezzi vuoti si tolgono.
+ */
+export function segmentsAround(template: string, middle: SummarySegment, closing = ''): SummarySegment[] {
+  const at = template.indexOf('{standing}');
+  if (at < 0) {
+    return [{ text: template + closing }];
   }
-  return [{ text: `${subject} è ` }, standingSegment(standingOf(row.deviation)), { text: `.${closing}` }];
+  const before = template.slice(0, at);
+  const after = template.slice(at + '{standing}'.length) + closing;
+  return [{ text: before }, middle, { text: after }].filter((segment) => segment.text !== '');
+}
+
+function sentence(subject: 'recovery' | 'sleep', row: ScoreRowData, closing: string): SummarySegment[] {
+  if (row.deviation === null) {
+    return [{ text: t(`oggi.summary.${subject}Calibrating`, { value: row.value }) + closing }];
+  }
+  return segmentsAround(t(`oggi.summary.${subject}`), standingSegment(standingOf(row.deviation)), closing);
 }
 
 /** L'orario abituale di sonno: la tua mediana di inizio e fine, dall'ultimo giorno che li ha. */
@@ -156,11 +178,11 @@ function localNight(night: QueuedNight | null, todayKey: string): DayRange | nul
 /** «Stanotte: 7 h 05 di sonno, dall'anello. …», o le ore a letto se le fasi non sono più sul telefono. */
 function localNightSentence(night: QueuedNight, range: DayRange): SummarySegment {
   const hours = (ms: number) => formatHours(ms / 3_600_000);
-  const what =
+  const text =
     night.asleepMs !== null
-      ? `Stanotte: ${hours(night.asleepMs)} di sonno`
-      : `Stanotte: ${hours(night.end - night.start)} a letto, dalle ${clock(range.startMin)} alle ${clock(range.endMin)}`;
-  return { text: `${what}, dall'anello. Il server di casa calcolerà gli indici appena risponde.` };
+      ? t('oggi.ringNight.asleep', { hours: hours(night.asleepMs) })
+      : t('oggi.ringNight.inBed', { hours: hours(night.end - night.start), start: clock(range.startMin), end: clock(range.endMin) });
+  return { text };
 }
 
 function clock(minutes: number): string {
@@ -172,7 +194,7 @@ function clock(minutes: number): string {
  * Mette i risultati del server dentro la schermata Oggi. `days` va dal più vecchio al più recente e finisce oggi.
  * Un indice che il server non ha ancora calcolato è `null`: la schermata dice «nessun dato ancora», mai un valore
  * d'esempio. `base` dà solo i nomi delle righe e l'obiettivo. Senza giorni (server collegato ma ancora vuoto) tutte le righe sono vuote.
- * `caffeine` è la finestra del plugin, se acceso (ADR 0020).
+ * `caffeine` è la finestra del plugin, se acceso (ADR 0020); `energy` la curva dell'energia prevista di oggi (ADR 0052).
  */
 export function oggiFromServer(
   base: OggiSample,
@@ -180,6 +202,7 @@ export function oggiFromServer(
   now: Date,
   caffeine: DayRange | null = null,
   local: OggiLocal = NO_LOCAL,
+  energy: CurveCard | null = null,
 ): OggiData {
   // Oggi è il giorno di Roma di adesso: con i risultati salvati sul telefono l'ultimo della lista può essere di ieri.
   const todayKey = romeDay(now.getTime());
@@ -191,18 +214,18 @@ export function oggiFromServer(
 
   const summary: SummarySegment[] = [];
   if (recupero) {
-    summary.push(...sentence('Il tuo recupero', recupero, ' '));
+    summary.push(...sentence('recovery', recupero, ' '));
   }
   if (sonno) {
-    summary.push(...sentence('Il sonno', sonno, ''));
+    summary.push(...sentence('sleep', sonno, ''));
   }
 
   const debt = days[lastIndexWith(days, (d) => d.metrics['sleep_debt'])]?.metrics['sleep_debt']?.value;
   if (summary.length === 0) {
-    summary.push({ text: 'Ancora nessun indice: servono alcuni giorni di dati dall\'anello.' });
+    summary.push({ text: t('oggi.summary.none') });
   }
   const summaryDetail: SummarySegment[] =
-    typeof debt === 'number' ? [{ text: `Debito di sonno: ${formatHours(debt)} negli ultimi 7 giorni.` }] : [];
+    typeof debt === 'number' ? [{ text: t('oggi.summary.debt', { hours: formatHours(debt) }) }] : [];
 
   // La notte letta dall'anello che il server non ha ancora: nel giro e in una frase, senza indice.
   const serverNight = tonightSleep(today);
@@ -217,8 +240,13 @@ export function oggiFromServer(
   const steps = local.serverBehind && local.stepsToday !== null ? local.stepsToday : (serverSteps ?? local.stepsToday);
   const movimento: MovementRowData | null = typeof steps === 'number' ? { ...base.movimento, steps: Math.round(steps) } : null;
 
-  const sources = [recupero && 'Recupero', sonno && 'Sonno', movimento && 'Movimento', stress && 'Stress'].filter(Boolean);
-  const fromServer = sources.join(', ').replace(/, ([^,]*)$/, ' e $1');
+  const sources = [
+    recupero && t('oggi.name.recupero'),
+    sonno && t('oggi.name.sonno'),
+    movimento && t('oggi.name.movimento'),
+    stress && t('oggi.name.stress'),
+  ].filter(Boolean);
+  const fromServer = sources.join(', ').replace(/, ([^,]*)$/, (_, last: string) => t('oggi.listAnd') + last);
   return {
     ...base,
     batteryPercent: base.batteryPercent,
@@ -231,7 +259,7 @@ export function oggiFromServer(
     summaryDetail,
     calibration: calibrationOf(days, [recupero, sonno]),
     night: nightRows(days),
-    syncText: sources.length === 0 ? 'Dal server: ancora nessun risultato.' : `Dal server: ${fromServer}.`,
-    giro: { usual: usualSleep(days), sleep: serverNight ?? ringNight, caffeine, nowMin: localMinutes(now) },
+    syncText: sources.length === 0 ? t('oggi.sync.none') : t('oggi.sync.from', { list: fromServer }),
+    giro: { usual: usualSleep(days), sleep: serverNight ?? ringNight, caffeine, energy, nowMin: localMinutes(now) },
   };
 }

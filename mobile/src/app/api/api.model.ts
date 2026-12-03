@@ -82,9 +82,11 @@ export interface ReferenceView {
 export interface DiaryEntryPayload {
   id: string;
   ts: number;
-  kind: 'caffeine' | 'alcohol' | 'note';
+  kind: 'caffeine' | 'alcohol' | 'note' | 'energy';
   drink?: string;
   text?: string;
+  /** Solo per `energy`: 1-5 (docs/adr/0052). */
+  level?: number;
 }
 
 export interface DiaryEpisodePayload {

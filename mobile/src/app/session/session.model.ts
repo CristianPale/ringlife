@@ -1,3 +1,5 @@
+import { t } from '../i18n/i18n';
+
 /** Le due sessioni a schermo intero del plugin Allenamento e respirazione (docs/adr/0024, docs/adr/0042). */
 export type SessionMode = 'respirazione' | 'allenamento';
 
@@ -18,7 +20,7 @@ export function normalizeSessionMode(value: unknown): SessionMode | null {
 
 /** Il nome della sessione nella UI. */
 export function sessionName(mode: SessionMode): string {
-  return mode === 'respirazione' ? 'Respirazione guidata' : 'Allenamento';
+  return t(`session.name.${mode}`);
 }
 
 /** Un battito della sessione: millisecondi dall'inizio e battiti al minuto. */

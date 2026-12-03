@@ -1,19 +1,31 @@
 import { zoneForScore } from '../oggi/zone';
+import { MessageKey, t } from '../i18n/i18n';
 import { GLOSSARY } from './glossary';
 import { STRESS_WEIGHTS, StressData, StressSignalId } from './stress.model';
 
-function signal(id: StressSignalId, label: string, score: number, valueText: string, baselineText?: string) {
+/** I testi sono getter: seguono la lingua scelta a ogni accesso (docs/adr/0054). */
+function signal(id: StressSignalId, label: MessageKey, score: number, valueText: () => string, baselineText?: () => string) {
   const entry: { fullName?: string; help: string } = GLOSSARY[id];
   return {
     id,
-    label,
+    get label() {
+      return t(label);
+    },
     weight: STRESS_WEIGHTS[id],
     score,
     zone: zoneForScore(score),
-    fullName: entry.fullName,
-    help: entry.help,
-    valueText,
-    baselineText,
+    get fullName() {
+      return entry.fullName;
+    },
+    get help() {
+      return entry.help;
+    },
+    get valueText() {
+      return valueText();
+    },
+    get baselineText() {
+      return baselineText?.();
+    },
   };
 }
 
@@ -38,8 +50,14 @@ export const STRESS_SAMPLE: StressData = {
   indexDeviation: 0.2,
   indexRange: { low: 66, high: 80 },
   signals: [
-    signal('stress-load', 'Tempo in stress alto', 80, '10% del tempo'),
-    signal('stress-evening', 'Recupero serale', 60, 'giorno 42 · sera 38', 'Più basso la sera è meglio'),
+    signal('stress-load', 'indici.stress.signal.load', 80, () => t('indici.stress.shareOfTime', { percent: 10 })),
+    signal(
+      'stress-evening',
+      'indici.stress.signal.evening',
+      60,
+      () => t('indici.stress.dayEvening', { day: 42, evening: 38 }),
+      () => t('indici.stress.lowerEvening'),
+    ),
   ],
   highShare: 0.1,
   byHour: [

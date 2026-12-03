@@ -1,24 +1,24 @@
 import { Profile, Sex } from '../settings/settings.model';
 import { MAX_SAMPLE_GAP_MS, zoneOf } from './hr-zones';
 import { LiveSample } from './session.model';
+import { dateFormat, t } from '../i18n/i18n';
 
 // L'Allenamento (docs/adr/0042): funzioni pure, provate senza anello.
 
-export const ACTIVITIES = [
-  { code: 'camminata', label: 'Camminata' },
-  { code: 'corsa', label: 'Corsa' },
-  { code: 'bici', label: 'Bici' },
-  { code: 'palestra', label: 'Palestra' },
-  { code: 'altro', label: 'Altro' },
-] as const;
-export type Activity = (typeof ACTIVITIES)[number]['code'];
+export const ACTIVITIES = ['camminata', 'corsa', 'bici', 'palestra', 'altro'] as const;
+export type Activity = (typeof ACTIVITIES)[number];
 
 export function isActivity(value: unknown): value is Activity {
-  return ACTIVITIES.some((a) => a.code === value);
+  return (ACTIVITIES as readonly unknown[]).includes(value);
 }
 
 export function activityLabel(activity: Activity): string {
-  return ACTIVITIES.find((a) => a.code === activity)?.label ?? 'Altro';
+  return t(`session.activity.${isActivity(activity) ? activity : 'altro'}`);
+}
+
+/** Le scelte dell'attività, con i nomi nella lingua di adesso. */
+export function activityOptions(): { code: Activity; label: string }[] {
+  return ACTIVITIES.map((code) => ({ code, label: activityLabel(code) }));
 }
 
 /** Dove sta il battito rispetto alla zona obiettivo (1-5). */
@@ -30,14 +30,7 @@ export function targetStanding(bpm: number, maxHr: number, target: number): Targ
 }
 
 export function targetText(standing: TargetStanding): string {
-  switch (standing) {
-    case 'dentro':
-      return 'Nella zona obiettivo';
-    case 'sotto':
-      return 'Sotto la zona obiettivo';
-    case 'sopra':
-      return 'Sopra la zona obiettivo';
-  }
+  return t(`session.target.${standing}`);
 }
 
 // ---- Calorie (Keytel e colleghi, 2005, modello senza VO2max) -------------------------------------------------------
@@ -124,11 +117,11 @@ export function heartRateRecovery(
 export function recoveryText(r: HeartRateRecovery): string {
   const drop = r.end - r.after;
   if (drop > 0) {
-    return `Sceso di ${drop} battiti in un minuto, da ${r.end} a ${r.after}.`;
+    return t('session.recovery.down', { drop, end: r.end, after: r.after });
   }
   return drop === 0
-    ? `Rimasto a ${r.end} battiti al minuto dopo un minuto.`
-    : `Salito di ${-drop} battiti in un minuto, da ${r.end} a ${r.after}.`;
+    ? t('session.recovery.same', { end: r.end })
+    : t('session.recovery.up', { rise: -drop, end: r.end, after: r.after });
 }
 
 // ---- Minuti per settimana ---------------------------------------------------------------------------------------------
@@ -154,7 +147,7 @@ export function weeklyMinutes(
   weeks = 8,
 ): WeekMinutes[] {
   const thisWeek = mondayOf(now);
-  const format = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short' });
+  const format = dateFormat({ day: 'numeric', month: 'short' });
   return Array.from({ length: weeks }, (_, i) => {
     const start = new Date(thisWeek);
     start.setDate(start.getDate() - 7 * (weeks - 1 - i));

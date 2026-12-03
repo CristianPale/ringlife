@@ -8,6 +8,7 @@ import { RECUPERO_DATA } from './recupero.data';
 import { RecuperoData } from './recupero.model';
 import { RECUPERO_SAMPLE } from './recupero.sample';
 import { RecuperoDetailPage } from './recupero-detail.page';
+import { setLanguage } from '../i18n/language';
 
 describe('RecuperoDetailPage', () => {
   async function render(data: RecuperoData = RECUPERO_SAMPLE, journal: JournalEntry[] = []) {
@@ -201,5 +202,58 @@ describe('RecuperoDetailPage', () => {
   it('does not call real data examples', async () => {
     const root = await render({ ...RECUPERO_SAMPLE, source: 'server' });
     expect(root.querySelector('.sample-note')).toBeNull();
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('switches the whole page to English without reloading', async () => {
+      const root = await render();
+      setLanguage('en');
+      root.fixture.detectChanges();
+      expect(root.querySelector('h1.lead')?.textContent).toBe(
+        'Your recovery today is below your usual. Most of the weight comes from your heart rate variability (HRV).',
+      );
+      expect(root.querySelector('h1.lead [data-tone="peggio"]')?.textContent).toBe('below your usual');
+      expect(root.querySelector('.verdict')?.textContent).toBe('Take it easy today.');
+      expect(root.querySelector('.hero .of')?.textContent).toBe('Recovery, out of 100');
+      expect(root.querySelector('.sample-note')?.textContent).toContain('Sample data');
+
+      const rows = Array.from(root.querySelectorAll('.measures app-measure-row'));
+      expect(rows[0].querySelector('.name')?.textContent).toBe('Heart rate variability (HRV)');
+      expect(rows[0].querySelector('.unit')?.textContent).toBe('milliseconds');
+      expect(rows[0].querySelector('.sub')?.textContent).toBe('As usual, weight 35%');
+      expect(rows[3].querySelector('.sub')?.textContent).toBe('Worse than usual, weight 15%');
+      expect(root.querySelector('.glossary')?.textContent).toContain('beats per minute (bpm)');
+
+      const box = root.querySelector('.strain')?.textContent ?? '';
+      expect(box).toContain('No signs of fatigue');
+      expect(box).toContain('1 of 3 signals is over the threshold');
+      expect(root.querySelector('#fatica')?.parentElement?.textContent).toContain('It is not a diagnosis.');
+      expect(root.querySelectorAll('.formula li')[0].textContent).toContain('Heart rate variability (HRV) against your average');
+      expect(root.querySelector('.disclaimer')?.textContent).toContain('not a medical device');
+    });
+
+    it('gives the number out of 100 before the comparison, and names alcohol as a possible cause', async () => {
+      setLanguage('en');
+      const tired: RecuperoData = { ...RECUPERO_SAMPLE, deviations: { rhr: 1.5, hrv: -1.5, temp: 0 } };
+      const wine: JournalEntry = { id: 'w', at: new Date(2026, 10, 2, 21, 30).toISOString(), kind: 'alcohol', drink: 'wine' };
+      const root = await render({ ...tired, indexDeviation: null, indexRange: null, history: [70, 66, 64] }, [wine]);
+      const lead = root.querySelector('h1.lead')?.textContent ?? '';
+      expect(lead).toContain('Your recovery today is 64 out of 100; the comparison with your usual Recovery arrives in 5 days.');
+      expect(root.querySelector('.strain-title')?.textContent).toBe('Rest recommended today');
+      expect(root.querySelector('.strain-cause')?.textContent).toBe('Last night you logged alcohol: it may partly explain these values.');
+      const strainRows = Array.from(root.querySelectorAll('.strain-row')).map((r) => r.textContent ?? '');
+      expect(strainRows[1]).toContain('Heart rate variability');
+      expect(strainRows[1]).toContain('Counts if lower than usual');
+    });
+
+    it('explains the calibration in English when there is no Recovery yet', async () => {
+      setLanguage('en');
+      const root = await render(null as unknown as RecuperoData);
+      const text = root.querySelector('app-no-data')?.textContent ?? '';
+      expect(text).toContain('Calibrating.');
+      expect(text).toContain('the first Recovery arrives after 8 nights');
+    });
   });
 });

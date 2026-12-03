@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { LogoComponent } from '../brand/logo.component';
 import { StartupSyncService } from '../startup/startup-sync.service';
 import { RingSyncService } from './ring-sync.service';
+import { t } from '../i18n/i18n';
 
 /**
  * Il marchio che gira in cima allo schermo mentre si sincronizza fuori dall'apertura (tira per aggiornare, «Sincronizza
@@ -34,7 +35,7 @@ import { RingSyncService } from './ring-sync.service';
     @if (ring.syncing() && !startup.visible()) {
       <div class="pill" role="status" aria-live="polite">
         <app-logo [size]="24" [animated]="true"></app-logo>
-        <span>{{ ring.step() === 'upload' ? 'Invio i dati…' : "Leggo l'anello…" }}</span>
+        <span>{{ ring.step() === 'upload' ? t('ring.indicator.upload') : t('ring.indicator.ring') }}</span>
       </div>
     }
   `,
@@ -42,4 +43,5 @@ import { RingSyncService } from './ring-sync.service';
 export class SyncIndicatorComponent {
   protected readonly ring = inject(RingSyncService);
   protected readonly startup = inject(StartupSyncService);
+  protected readonly t = t;
 }

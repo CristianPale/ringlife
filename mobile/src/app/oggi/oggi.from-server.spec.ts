@@ -1,7 +1,8 @@
 import { DayView, ReferenceView } from '../api/api.model';
 import { OggiData } from './oggi.model';
-import { formatHours, oggiFromServer } from './oggi.from-server';
+import { formatHours, oggiFromServer, segmentsAround } from './oggi.from-server';
 import { OGGI_SAMPLE } from './oggi.sample';
+import { setLanguage } from '../i18n/language';
 
 const NOW = new Date('2026-11-12T11:00:00Z');
 
@@ -276,5 +277,58 @@ describe('oggiFromServer', () => {
     expect(stress.value).toBe(41);
     expect(stress.label).toBe('Stress, alle 09');
     expect(stress.deviation).toBeNull();
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('writes the daily sentence with its own English templates, colouring only the words about your average', () => {
+      setLanguage('en');
+      const result = oggiFromServer(
+        OGGI_SAMPLE,
+        [day('2026-11-12', { recovery: 64, sleep: 70 }, { sleep_debt: { value: 5.25, unit: 'h', detail: null, algoVersion: 'v1' } }, { recovery: -2, sleep: 0.3 })],
+        NOW,
+      );
+      expect(result.summary.map((s) => s.text).join('')).toBe('Your recovery is worse than usual. Your sleep was in line with your usual.');
+      expect(result.summary.filter((s) => s.tone).map((s) => [s.text, s.tone])).toEqual([['worse than usual', 'peggio']]);
+      expect(result.summaryDetail.map((s) => s.text).join('')).toBe('Sleep debt: 5 h 15 over the last 7 days.');
+      expect(result.recupero?.label).toBe('Recovery');
+      expect(result.syncText).toBe('From the server: Recovery and Sleep.');
+    });
+
+    it('says calibration, no scores and the night from the ring in English', () => {
+      setLanguage('en');
+      const calibrating = oggiFromServer(OGGI_SAMPLE, [day('2026-11-12', { recovery: 64 })], NOW);
+      expect(calibrating.summary.map((s) => s.text).join('')).toBe('Your recovery is 64 out of 100, still calibrating. ');
+      const empty = oggiFromServer(OGGI_SAMPLE, [], NOW);
+      expect(empty.summary[0].text).toBe('No scores yet: they need a few days of data from the ring.');
+      expect(empty.syncText).toBe('From the server: no results yet.');
+      const night = { start: Date.parse('2026-11-11T22:30:00Z'), end: Date.parse('2026-11-12T06:00:00Z'), asleepMs: null };
+      const ring = oggiFromServer(OGGI_SAMPLE, [day('2026-11-11', { sleep: 70 })], NOW, null, { stepsToday: null, lastNight: night, serverBehind: true });
+      expect(ring.summaryDetail[0].text).toBe(
+        'Last night: 7 h 30 in bed, 23:30 to 07:00, from the ring. Your home server will work out the scores as soon as it responds.',
+      );
+      const hours: (number | null)[] = new Array(24).fill(null);
+      hours[9] = 41;
+      expect(oggiFromServer(OGGI_SAMPLE, [{ ...day('2026-11-12', {}), stressByHour: hours }], NOW).stress?.label).toBe('Stress, at 09:00');
+    });
+
+    it('keeps the example data in step with the language', () => {
+      expect(OGGI_SAMPLE.syncText).toBe('Sincronizzato alle 07:41');
+      setLanguage('en');
+      expect(OGGI_SAMPLE.syncText).toBe('Synced at 07:41');
+      expect(OGGI_SAMPLE.summary.find((s) => s.tone)?.text).toBe('below your average');
+      expect(OGGI_SAMPLE.stress.label).toBe('Stress, yesterday');
+      expect(OGGI_SAMPLE.giro.energy?.marks.map((m) => m.label)).toEqual(['Dip', 'Peak']);
+    });
+  });
+});
+
+describe('segmentsAround', () => {
+  it('splits a template around the coloured words and drops empty pieces', () => {
+    const middle = { text: 'meglio del solito', tone: 'meglio' as const };
+    expect(segmentsAround('Il sonno è {standing}.', middle, ' ')).toEqual([{ text: 'Il sonno è ' }, middle, { text: '. ' }]);
+    expect(segmentsAround('{standing}', middle)).toEqual([middle]);
+    expect(segmentsAround('No words', middle)).toEqual([{ text: 'No words' }]);
   });
 });

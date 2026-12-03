@@ -2,6 +2,7 @@ import { DayView } from '../api/api.model';
 import { usualRange } from '../livella/livella';
 import { zoneForScore } from '../oggi/zone';
 import { GLOSSARY } from './glossary';
+import { t } from '../i18n/i18n';
 import { STRESS_WEIGHTS, StressData, StressSignalId, sharePercent } from './stress.model';
 
 interface ServerComponent {
@@ -43,14 +44,19 @@ export function stressFromServer(base: StressData, days: readonly DayView[]): St
 
   const readout = (id: StressSignalId, score: number): { valueText: string; baselineText?: string } => {
     if (id === 'stress-load') {
-      return { valueText: typeof share === 'number' ? `${sharePercent(share)}% del tempo` : `${score} su 100` };
+      return {
+        valueText:
+          typeof share === 'number'
+            ? t('indici.stress.shareOfTime', { percent: sharePercent(share) })
+            : t('indici.outOf100', { value: score }),
+      };
     }
     return typeof dayMedian === 'number' && typeof eveningMedian === 'number'
       ? {
-          valueText: `giorno ${Math.round(dayMedian)} · sera ${Math.round(eveningMedian)}`,
-          baselineText: 'Più basso la sera è meglio',
+          valueText: t('indici.stress.dayEvening', { day: Math.round(dayMedian), evening: Math.round(eveningMedian) }),
+          baselineText: t('indici.stress.lowerEvening'),
         }
-      : { valueText: `${score} su 100` };
+      : { valueText: t('indici.outOf100', { value: score }) };
   };
 
   const signals = used.map((c) => {

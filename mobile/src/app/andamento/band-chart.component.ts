@@ -2,6 +2,7 @@ import { Component, computed, input, output, signal } from '@angular/core';
 import { dayName } from '../shared/day-history';
 import { NormalBand, isOutside } from './andamento.model';
 import { BAND_HEIGHT, BAND_PLOT, BAND_WIDTH, bandGeometry } from './band-chart';
+import { t } from '../i18n/i18n';
 
 /**
  * Serie con la tua fascia normale: banda grigia, linea tratteggiata sulla mediana, linea della serie.
@@ -60,13 +61,14 @@ import { BAND_HEIGHT, BAND_PLOT, BAND_WIDTH, bandGeometry } from './band-chart';
           <strong>{{ p.day }}</strong>: {{ p.value }} · {{ p.state }}
         </p>
         @if (openable()(p.iso)) {
-          <button type="button" class="open" (click)="opened.emit(p.iso)">Apri il giorno</button>
+          <button type="button" class="open" (click)="opened.emit(p.iso)">{{ t('andamento.band.open') }}</button>
         }
       </div>
     }
   `,
 })
 export class BandChartComponent {
+  protected readonly t = t;
   readonly values = input.required<readonly number[]>();
   readonly band = input.required<NormalBand>();
   /** Nome della serie per chi usa uno screen reader. */
@@ -97,8 +99,8 @@ export class BandChartComponent {
   protected readonly summary = computed(() => {
     const values = this.values();
     const outside = values.filter((v) => isOutside(v, this.band())).length;
-    const touch = this.interactive() ? '. Tocca un punto, o usa le frecce, per leggere un giorno' : '';
-    return `${this.label()}, ultimi ${values.length} giorni: ${outside} giorni fuori dalla tua fascia normale${touch}`;
+    const touch = this.interactive() ? t('andamento.band.touch') : '';
+    return t('andamento.band.summary', { label: this.label(), days: values.length, outside }) + touch;
   });
 
   /** Il punto scelto con il suo riassunto: giorno, valore, e dove sta rispetto alla tua fascia. */
@@ -113,7 +115,8 @@ export class BandChartComponent {
     const point = this.geometry().points[i];
     const value = values[i];
     const band = this.band();
-    const state = value > band.high ? 'sopra la tua fascia' : value < band.low ? 'sotto la tua fascia' : 'nella tua fascia';
+    const state =
+      value > band.high ? t('andamento.band.above') : value < band.low ? t('andamento.band.below') : t('andamento.band.within');
     const day = dayName(dates[i], new Date());
     return {
       x: point.x,

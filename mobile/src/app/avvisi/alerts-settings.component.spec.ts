@@ -4,6 +4,7 @@ import { AlertsConfig } from './alerts.model';
 import { AlertsService } from './alerts.service';
 import { AlertsSettingsComponent } from './alerts-settings.component';
 import { PushService } from './push.service';
+import { setLanguage } from '../i18n/language';
 
 const METRICS: AlertsConfig['metrics'] = [
   { id: 'resting_hr', name: 'Battito a riposo', unit: 'battiti al minuto', night: true, average: true, value: { min: 30, max: 120, step: 1 } },
@@ -203,5 +204,32 @@ describe('AlertsSettingsComponent', () => {
   it('has no push section in the wizard', async () => {
     const { root } = await render(true);
     expect(root.querySelector('[aria-labelledby="avvisi-push"]')).toBeNull();
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('shows the settings and the rule builder in English, and follows a live language change', async () => {
+      const { root, fixture } = await render(false, true, { ...CONFIG, metrics: METRICS, custom: [], maxCustom: 20 });
+      setLanguage('en');
+      fixture.detectChanges();
+      expect(root.querySelector('#avvisi-generali')?.textContent).toBe('For all alerts');
+      expect(root.textContent).toContain('Compares with your average: starts from the eighth night.');
+      const options = root.querySelector('[aria-label="Options for Temperatura della notte"]')!;
+      expect(Array.from(options.querySelectorAll('.chip')).map((c) => c.textContent?.trim())).toContain('Only large deviations');
+      expect(root.textContent).toContain('Ring not read for 24 hours');
+      const button = (text: string) =>
+        Array.from(root.querySelectorAll<HTMLButtonElement>('button.button')).find((b) => b.textContent?.trim() === text)!;
+      button('Add an alert').click();
+      fixture.detectChanges();
+      const builder = root.querySelector('[aria-label="New alert"]')!;
+      const metric = builder.querySelector<HTMLSelectElement>('select')!;
+      metric.value = 'steps';
+      metric.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      // The metric name comes from the server: here the Italian fixture.
+      expect(builder.querySelector('.preview')?.textContent).toMatch(/^Passi below [\d,]+ for 3 days in a row$/);
+      expect(button('Create the alert')).toBeDefined();
+    });
   });
 });

@@ -1,0 +1,3 @@
+/* The Shortcuts action (RingReadIntent), in English. The keys are the Italian texts in the code (docs/adr/0054). */
+"Leggi l'anello" = "Read the ring";
+"Legge l'anello in background e conserva i dati fino alla prossima apertura di RingLife." = "Reads the ring in the background and keeps the data until RingLife is next opened.";

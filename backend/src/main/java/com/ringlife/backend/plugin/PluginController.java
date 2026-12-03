@@ -37,7 +37,7 @@ class PluginController {
             try {
                 date = LocalDate.parse(day);
             } catch (DateTimeParseException e) {
-                throw ApiException.badRequest("Giorno non valido: usa AAAA-MM-GG");
+                throw ApiException.badRequest("error.invalidDay");
             }
         }
         return service.list(deviceId, date);

@@ -4,6 +4,7 @@ import { RingDeviceInfo } from '../ring-device.model';
 import { MeasureKind } from '../measure.model';
 import { BatteryStatus, LiveSession, RingError, RingMeasureStates, RingReading, RingSource } from '../ring-source';
 import { RingChannel, RingLink } from './ring-link';
+import { t } from '../../i18n/i18n';
 import {
   BIG_SLEEP,
   BigAccumulator,
@@ -302,7 +303,7 @@ export class BleRingSource extends RingSource {
       await this.commandIfAnswered(measureStopFrame(kind, lastRaw), OP.realTimeStop).catch(() => undefined);
     }
     if (errorByte !== 0) {
-      throw new RingError('measure_failed', `errore ${errorByte.toString(16).padStart(2, '0')} dalla misura`);
+      throw new RingError('measure_failed', t('ring.detail.measureError', { code: errorByte.toString(16).padStart(2, '0') }));
     }
     if (values.length === 0) {
       throw new RingError('measure_failed');
@@ -364,7 +365,7 @@ export class BleRingSource extends RingSource {
       };
       const arm = () => {
         clearTimeout(timer);
-        timer = setTimeout(() => finish(new RingError('connection_timeout', `nessuna risposta al comando ${name}`)), REPLY_TIMEOUT_MS);
+        timer = setTimeout(() => finish(new RingError('connection_timeout', t('ring.detail.noReply', { name }))), REPLY_TIMEOUT_MS);
       };
       const waiter: Waiter = {
         accept: (ch, data) => {
@@ -383,7 +384,7 @@ export class BleRingSource extends RingSource {
             arm();
           }
         },
-        lost: () => finish(new RingError('disconnected', `scollegato durante il comando ${name}`)),
+        lost: () => finish(new RingError('disconnected', t('ring.detail.lostDuring', { name }))),
       };
       this.waiter = waiter;
       arm();

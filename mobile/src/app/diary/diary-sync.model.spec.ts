@@ -42,6 +42,14 @@ describe('diary sync model', () => {
     });
   });
 
+  it('sends and reads back an energy answer with its level, and drops a level out of range', () => {
+    const energy: JournalEntry = { id: 'en1', at: '2026-11-02T08:00:00.000Z', kind: 'energy', level: 4 };
+    const payload = entryPayload(energy)!;
+    expect(payload).toEqual({ id: 'en1', ts: Date.parse('2026-11-02T08:00:00.000Z'), kind: 'energy', level: 4 });
+    expect(entryFromPayload(payload)).toEqual(energy);
+    expect(entryFromPayload({ ...payload, level: 7 })).toBeNull();
+  });
+
   it('turns an episode into the payload, with open end and medications as milliseconds', () => {
     const payload = episodePayload(episode('h1'))!;
     expect(payload.start).toBe(Date.parse('2026-11-02T08:00:00.000Z'));

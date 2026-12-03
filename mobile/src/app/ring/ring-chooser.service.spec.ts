@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { CHOOSE_TIMEOUT_MS } from './ble/capacitor-ring-link';
 import { RingChooserComponent } from './ring-chooser.component';
 import { RingChooserService, signalText } from './ring-chooser.service';
+import { setLanguage } from '../i18n/language';
 
 const RINGS = [
   { id: 'near', name: 'COLMI Ring 2', rssi: -48 },
@@ -71,5 +72,21 @@ describe('RingChooserComponent', () => {
     const el: HTMLElement = fixture.nativeElement;
     expect(el.querySelector('h2')?.textContent).toContain('È il tuo anello?');
     expect(el.textContent).not.toContain('il più vicino');
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('asks which ring is yours in English', () => {
+      setLanguage('en');
+      const fixture = TestBed.createComponent(RingChooserComponent);
+      void TestBed.inject(RingChooserService).choose({ rings: RINGS, replacing: false });
+      fixture.detectChanges();
+      const el: HTMLElement = fixture.nativeElement;
+      expect(el.querySelector('h2')?.textContent).toBe('Which ring is yours?');
+      const buttons = [...el.querySelectorAll<HTMLButtonElement>('button.ring')];
+      expect(buttons[0].textContent?.replace(/\s+/g, ' ').trim()).toBe('COLMI Ring 2 strong signal, the nearest');
+      expect(signalText(null)).toBe('signal unknown');
+    });
   });
 });

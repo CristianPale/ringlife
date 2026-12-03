@@ -1,48 +1,58 @@
 import { ChipOption } from '../shared/chip-group.component';
-import { AlcoholDrink, CaffeineDrink, JournalEntry } from './journal.model';
+import { t } from '../i18n/i18n';
+import { AlcoholDrink, CaffeineDrink, EnergyLevel, JournalEntry } from './journal.model';
+import { liveOption } from './live-option';
 
+// Labels are read at each access (`liveOption`): the lists follow the language and keep their shape for callers.
 export const CAFFEINE_OPTIONS: readonly ChipOption[] = [
-  { code: 'coffee', label: 'Caffè' },
-  { code: 'tea', label: 'Tè' },
-  { code: 'energy', label: 'Energy drink' },
-  { code: 'other', label: 'Altro' },
+  liveOption('coffee', 'diary.caffeine.coffee'),
+  liveOption('tea', 'diary.caffeine.tea'),
+  liveOption('energy', 'diary.caffeine.energy'),
+  liveOption('other', 'diary.caffeine.other'),
 ];
 
 export const ALCOHOL_OPTIONS: readonly ChipOption[] = [
-  { code: 'wine', label: 'Vino' },
-  { code: 'beer', label: 'Birra' },
-  { code: 'spirits', label: 'Superalcolico' },
-  { code: 'other', label: 'Altro' },
+  liveOption('wine', 'diary.alcohol.wine'),
+  liveOption('beer', 'diary.alcohol.beer'),
+  liveOption('spirits', 'diary.alcohol.spirits'),
+  liveOption('other', 'diary.alcohol.other'),
 ];
 
-const CAFFEINE_TEXT: Record<CaffeineDrink, string> = {
-  coffee: '1 caffè',
-  tea: '1 tè',
-  energy: '1 energy drink',
-  other: '1 bevanda con caffeina',
-};
+/** Le cinque risposte di Registra › Energia (docs/adr/0052). */
+export const ENERGY_OPTIONS: readonly ChipOption[] = [
+  liveOption('1', 'diary.energy.option.1'),
+  liveOption('2', 'diary.energy.option.2'),
+  liveOption('3', 'diary.energy.option.3'),
+  liveOption('4', 'diary.energy.option.4'),
+  liveOption('5', 'diary.energy.option.5'),
+];
 
-const ALCOHOL_TEXT: Record<AlcoholDrink, string> = {
-  wine: '1 bicchiere di vino',
-  beer: '1 birra',
-  spirits: '1 superalcolico',
-  other: '1 bevanda alcolica',
-};
+/** «molto bassa» … «molto alta». */
+export function energyText(level: EnergyLevel): string {
+  return t(`diary.energy.level.${level}`);
+}
 
 /** «1 caffè», «1 tè». */
 export function caffeineServing(drink: CaffeineDrink): string {
-  return CAFFEINE_TEXT[drink];
+  return t(`diary.caffeine.serving.${drink}`);
 }
 
-/** «Caffeina · 1 caffè», «Alcol · 1 bicchiere di vino», «Nota · testo». */
+/** «1 bicchiere di vino», «1 birra». */
+function alcoholServing(drink: AlcoholDrink): string {
+  return t(`diary.alcohol.serving.${drink}`);
+}
+
+/** «Caffeina · 1 caffè», «Alcol · 1 bicchiere di vino», «Nota · testo», «Energia · 4 su 5, alta». */
 export function journalText(entry: JournalEntry): string {
   switch (entry.kind) {
     case 'caffeine':
-      return `Caffeina · ${CAFFEINE_TEXT[entry.drink]}`;
+      return t('diary.journal.caffeine', { serving: caffeineServing(entry.drink) });
     case 'alcohol':
-      return `Alcol · ${ALCOHOL_TEXT[entry.drink]}`;
+      return t('diary.journal.alcohol', { serving: alcoholServing(entry.drink) });
     case 'note':
-      return `Nota · ${entry.text}`;
+      return t('diary.journal.note', { text: entry.text });
+    case 'energy':
+      return t('diary.journal.energy', { level: entry.level, text: energyText(entry.level) });
   }
 }
 
@@ -50,10 +60,12 @@ export function journalText(entry: JournalEntry): string {
 export function confirmationText(entry: JournalEntry): string {
   switch (entry.kind) {
     case 'caffeine':
-      return `Caffeina registrata: ${CAFFEINE_TEXT[entry.drink]}`;
+      return t('diary.confirm.caffeine', { serving: caffeineServing(entry.drink) });
     case 'alcohol':
-      return `Alcol registrato: ${ALCOHOL_TEXT[entry.drink]}`;
+      return t('diary.confirm.alcohol', { serving: alcoholServing(entry.drink) });
     case 'note':
-      return 'Nota registrata';
+      return t('diary.confirm.note');
+    case 'energy':
+      return t('diary.confirm.energy', { level: entry.level });
   }
 }

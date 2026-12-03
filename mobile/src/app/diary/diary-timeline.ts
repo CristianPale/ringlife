@@ -4,18 +4,17 @@ import { timelineText } from './headache-labels';
 import { JournalEntry } from './journal.model';
 import { journalText } from './journal-labels';
 import { isHabitual } from './habits';
+import { dateFormat, t } from '../i18n/i18n';
 
-export type EntryKind = 'headache' | 'caffeine' | 'alcohol' | 'note';
+export type EntryKind = 'headache' | 'caffeine' | 'alcohol' | 'note' | 'energy';
 
-export const KIND_LABELS: Record<EntryKind, string> = {
-  headache: 'Cefalea',
-  caffeine: 'Caffeina',
-  alcohol: 'Alcol',
-  note: 'Note',
-};
+/** «Cefalea», «Caffeina»…: il nome di un tipo di voce, nella lingua di adesso. */
+export function kindLabel(kind: EntryKind): string {
+  return t(`diary.kind.${kind}`);
+}
 
 /** Ordine dei filtri nel Diario. */
-export const KIND_ORDER: readonly EntryKind[] = ['headache', 'caffeine', 'alcohol', 'note'];
+export const KIND_ORDER: readonly EntryKind[] = ['headache', 'caffeine', 'alcohol', 'energy', 'note'];
 
 export interface TimelineEntry {
   id: string;
@@ -45,12 +44,12 @@ export function dayLabel(date: Date, now: Date): string {
   const yesterday = new Date(now);
   yesterday.setDate(yesterday.getDate() - 1);
   if (dayKey(date) === dayKey(now)) {
-    return 'Oggi';
+    return t('diary.today');
   }
   if (dayKey(date) === dayKey(yesterday)) {
-    return 'Ieri';
+    return t('diary.yesterday');
   }
-  return new Intl.DateTimeFormat('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }).format(date);
+  return dateFormat({ weekday: 'long', day: 'numeric', month: 'long' }).format(date);
 }
 
 export function headacheEntry(episode: HeadacheEpisode): TimelineEntry {

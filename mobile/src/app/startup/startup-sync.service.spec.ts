@@ -7,6 +7,8 @@ import { RingSyncService } from '../ring/ring-sync.service';
 import { SyncAlertService } from '../ring/sync-alert.service';
 import { BackgroundBridge, FakeBackgroundBridge } from '../ring/background/ring-background';
 import { STARTUP_MAX_MS, STARTUP_MIN_MS, StartupSyncService } from './startup-sync.service';
+import { StartupLoaderComponent } from './startup-loader.component';
+import { setLanguage } from '../i18n/language';
 
 type Work = () => Promise<void>;
 
@@ -165,6 +167,35 @@ describe('StartupSyncService', () => {
     expect(service.label()).toBe("Leggo l'anello…");
     ringSync.step.set('upload');
     expect(service.label()).toBe('Invio i dati al server di casa…');
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('says each step in English, following a live switch', async () => {
+      const { service, ringSync } = setup({ ring: true });
+      expect(service.label()).toBe("Sincronizzo l'anello e il server di casa…");
+      setLanguage('en');
+      expect(service.label()).toBe('Syncing the ring and your home server…');
+      ringSync.step.set('ring');
+      expect(service.label()).toBe('Reading the ring…');
+      ringSync.step.set('upload');
+      expect(service.label()).toBe('Sending the data to your home server…');
+      ringSync.hasRing.set(false);
+      ringSync.step.set(null);
+      expect(service.label()).toBe('Syncing with your home server…');
+    });
+
+    it('shows the loader with an English skip button', async () => {
+      setup({ ring: true });
+      const fixture = TestBed.createComponent(StartupLoaderComponent);
+      TestBed.inject(StartupSyncService).visible.set(true);
+      setLanguage('en');
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelector('button.skip')?.textContent).toBe('Skip');
+      expect(root.querySelector('.status')?.textContent).toBe('Syncing the ring and your home server…');
+    });
   });
 
   it('opens an error dialog when the ring read failed, once the work is over', async () => {

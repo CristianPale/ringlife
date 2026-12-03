@@ -7,14 +7,8 @@ import {
   hypnogramBlocks,
   rowY,
 } from './hypnogram';
-import { SleepSegment, SleepStage, asleepMinutes, formatHoursMinutes, totalsByStage } from './sonno.model';
-
-const STAGE_NAMES: Record<SleepStage, string> = {
-  awake: 'Sveglio',
-  rem: 'REM',
-  light: 'Leggero',
-  deep: 'Profondo',
-};
+import { SleepSegment, SleepStage, asleepMinutes, formatHoursMinutes, stageName, totalsByStage } from './sonno.model';
+import { t } from '../i18n/i18n';
 
 /**
  * Ipnogramma: le fasi della notte, una riga per fase. La fase si legge dalla riga e dall'etichetta,
@@ -26,7 +20,7 @@ const STAGE_NAMES: Record<SleepStage, string> = {
   template: `
     <svg class="chart" [attr.viewBox]="'0 0 ' + width + ' ' + height" role="img" [attr.aria-label]="summary()">
       @for (stage of rows; track stage) {
-        <text class="row-label" x="0" [attr.y]="labelY(stage)">{{ names[stage] }}</text>
+        <text class="row-label" x="0" [attr.y]="labelY(stage)">{{ stageName(stage) }}</text>
         <rect
           class="row-track"
           [attr.x]="plot.left"
@@ -63,17 +57,20 @@ export class HypnogramComponent {
   protected readonly height = HYPNOGRAM_HEIGHT;
   protected readonly plot = HYPNOGRAM_PLOT;
   protected readonly rows = STAGE_ROWS;
-  protected readonly names = STAGE_NAMES;
+  protected readonly stageName = stageName;
 
   protected readonly blocks = computed(() => hypnogramBlocks(this.segments()));
   protected readonly summary = computed(() => {
     const totals = totalsByStage(this.segments());
-    return (
-      `Fasi della notte dalle ${this.bedTime()} alle ${this.wakeTime()}: ` +
-      `${formatHoursMinutes(asleepMinutes(this.segments()))} di sonno, ` +
-      `${formatHoursMinutes(totals.deep)} profondo, ${formatHoursMinutes(totals.rem)} REM, ` +
-      `${formatHoursMinutes(totals.light)} leggero, ${formatHoursMinutes(totals.awake)} sveglio`
-    );
+    return t('sonno.hypnogram.summary', {
+      bed: this.bedTime(),
+      wake: this.wakeTime(),
+      asleep: formatHoursMinutes(asleepMinutes(this.segments())),
+      deep: formatHoursMinutes(totals.deep),
+      rem: formatHoursMinutes(totals.rem),
+      light: formatHoursMinutes(totals.light),
+      awake: formatHoursMinutes(totals.awake),
+    });
   });
 
   protected rowTop(stage: SleepStage): number {

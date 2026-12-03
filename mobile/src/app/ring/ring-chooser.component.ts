@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RingChooserService, signalText } from './ring-chooser.service';
+import { t } from '../i18n/i18n';
 
 /** La finestra che chiede quale anello usare (docs/adr/0027). Sopra la schermata di avvio. */
 @Component({
@@ -99,14 +100,11 @@ import { RingChooserService, signalText } from './ring-chooser.service';
       <div class="backdrop">
         <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="ring-chooser-title">
           @if (choice.replacing) {
-            <h2 id="ring-chooser-title">È il tuo anello?</h2>
-            <p>
-              Non sento l'anello che usi di solito, ma ne sento un altro. Sceglilo solo se è tuo: i suoi dati andranno nel
-              tuo storico.
-            </p>
+            <h2 id="ring-chooser-title">{{ t('ring.chooser.replacingTitle') }}</h2>
+            <p>{{ t('ring.chooser.replacingText') }}</p>
           } @else {
-            <h2 id="ring-chooser-title">Quale anello è il tuo?</h2>
-            <p>Ne sento più di uno. Se tieni il tuo vicino al telefono, è quello in cima, con il segnale più forte.</p>
+            <h2 id="ring-chooser-title">{{ t('ring.chooser.title') }}</h2>
+            <p>{{ t('ring.chooser.text') }}</p>
           }
           <ul>
             @for (ring of choice.rings; track ring.id; let first = $first) {
@@ -114,14 +112,14 @@ import { RingChooserService, signalText } from './ring-chooser.service';
                 <button type="button" class="ring" (click)="chooser.pick(ring.id)">
                   <span class="name">{{ ring.name }}</span>
                   <span class="signal">
-                    {{ signal(ring.rssi) }}{{ first && ring.rssi !== null && choice.rings.length > 1 ? ', il più vicino' : '' }}
+                    {{ signal(ring.rssi) }}{{ first && ring.rssi !== null && choice.rings.length > 1 ? t('ring.chooser.nearest') : '' }}
                   </span>
                 </button>
               </li>
             }
           </ul>
           <div class="actions">
-            <button type="button" (click)="chooser.cancel()">Annulla</button>
+            <button type="button" (click)="chooser.cancel()">{{ t('ring.chooser.cancel') }}</button>
           </div>
         </div>
       </div>
@@ -131,4 +129,5 @@ import { RingChooserService, signalText } from './ring-chooser.service';
 export class RingChooserComponent {
   protected readonly chooser = inject(RingChooserService);
   protected readonly signal = signalText;
+  protected readonly t = t;
 }

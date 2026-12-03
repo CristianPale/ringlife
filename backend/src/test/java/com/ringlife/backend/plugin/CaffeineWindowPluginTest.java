@@ -11,6 +11,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import com.ringlife.backend.diary.DiaryLog;
+import com.ringlife.backend.i18n.Language;
 
 /** Finestra caffeina (ADR 0016). */
 class CaffeineWindowPluginTest {
@@ -150,6 +151,35 @@ class CaffeineWindowPluginTest {
     void anEmptyWindowAsksForALook() {
         PluginResult result = run(Map.of("sleepGoalHours", 10, "delayMinutes", 180, "cutoffHours", 12), List.of());
         assertThat(headline(result)).isEqualTo(new PluginResult.Headline("Finestra vuota", "attenzione"));
+    }
+
+    @Test
+    void inEnglishTheCardTheNoteAndTheLateCaffeineAreEnglish() {
+        PluginContext context = new PluginContext(
+                        "dev", TODAY, NOW, ZONE, plugin.manifest(Language.EN).complete(Map.of()), (d, f, t) -> List.of(),
+                        diary(List.of(new DiaryLog.Drink(at(16, 20), "caffeine"))))
+                .withLanguage(Language.EN);
+        PluginResult result = plugin.evaluate(context, TODAY);
+        Card.ListCard card = window(result);
+        assertThat(card.title()).isEqualTo("Caffeine window");
+        assertThat(row(card, "From")).isEqualTo("08:30");
+        assertThat(row(card, "Until")).isEqualTo("15:00");
+        assertThat(row(card, "Bedtime")).isEqualTo("23:00");
+        assertThat(result.insights()).extracting(PluginResult.Insight::text)
+                .containsExactly("Today you logged caffeine at 16:20, after 15:00.");
+        assertThat(plugin.manifest(Language.EN).name()).isEqualTo("Caffeine window");
+        assertThat(plugin.manifest(Language.EN).config()).extracting(PluginManifest.Field::key)
+                .containsExactlyElementsOf(plugin.manifest().config().stream().map(PluginManifest.Field::key).toList());
+    }
+
+    @Test
+    void anEmptyWindowInEnglish() {
+        PluginContext context = new PluginContext(
+                        "dev", TODAY, NOW, ZONE,
+                        plugin.manifest(Language.EN).complete(Map.of("sleepGoalHours", 10, "delayMinutes", 180, "cutoffHours", 12)),
+                        (d, f, t) -> List.of(), diary(List.of()))
+                .withLanguage(Language.EN);
+        assertThat(headline(plugin.evaluate(context, TODAY))).isEqualTo(new PluginResult.Headline("Empty window", "attenzione"));
     }
 
     @Test

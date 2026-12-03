@@ -1,5 +1,6 @@
 import { ANDAMENTO_SAMPLE } from '../andamento/andamento.sample';
 import { formatThousands } from '../shared/format';
+import { setLanguage } from '../i18n/language';
 import { GLOSSARY } from './glossary';
 import {
   MOVEMENT_WEIGHTS,
@@ -123,5 +124,38 @@ describe('movimento model', () => {
     const low = evaluateMovementDay({ ...input, stepsGoal: 5000 }, help, formatThousands);
     const high = evaluateMovementDay({ ...input, stepsGoal: 12000 }, help, formatThousands);
     expect(low.value).toBeGreaterThan(high.value);
+  });
+
+  it('writes the four signals in words', () => {
+    const day = evaluateMovementDay(
+      { steps: 5470, stepsGoal: 8000, stepsByHour: ANDAMENTO_SAMPLE.stepsYesterdayByHour, hrMinutes: 18 },
+      help,
+      formatThousands,
+    );
+    expect(day.signals.map((s) => s.label)).toEqual(['Passi', 'Ore attive', 'Minuti di sforzo', 'Pause lunghe']);
+    expect(day.signals[0].baselineText).toBe('Il tuo obiettivo: 8.000');
+    expect(day.signals[3].baselineText).toBe('15:00–17:00 e 21:00–23:00');
+  });
+
+  describe('in English', () => {
+    beforeEach(() => setLanguage('en'));
+    afterEach(() => setLanguage('it'));
+
+    it('writes the four signals in English, with English thousands', () => {
+      const day = evaluateMovementDay(
+        { steps: 5470, stepsGoal: 8000, stepsByHour: ANDAMENTO_SAMPLE.stepsYesterdayByHour, hrMinutes: 18 },
+        help,
+        formatThousands,
+      );
+      expect(day.signals.map((s) => s.label)).toEqual(['Steps', 'Active hours', 'Effort minutes', 'Long breaks']);
+      expect(day.signals[0].valueText).toBe('5,470');
+      expect(day.signals[0].baselineText).toBe('Your goal: 8,000');
+      expect(day.signals[1].baselineText).toBe('Full score from 10 hours');
+      expect(day.signals[2].valueText).toBe('18 min');
+      expect(day.signals[3].baselineText).toBe('15:00–17:00 and 21:00–23:00');
+      expect(day.signals[0].help).toContain('steps over a whole day');
+      const still = evaluateMovementDay({ steps: 6000, stepsGoal: 8000, stepsByHour: busy, hrMinutes: 0 }, help, formatThousands);
+      expect(still.signals[3].valueText).toBe('None');
+    });
   });
 });

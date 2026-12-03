@@ -23,10 +23,21 @@ class JdbcDiaryLog implements DiaryLog {
     @Override
     public List<Drink> drinks(String deviceId, long fromMs, long toMs) {
         return jdbc.query(
-                "SELECT ts, kind FROM journal_entry WHERE device_id = ? AND kind IN ('caffeine', 'alcohol') "
+                "SELECT ts, kind, payload FROM journal_entry WHERE device_id = ? AND kind IN ('caffeine', 'alcohol') "
                         + "AND ts >= ? AND ts < ? ORDER BY ts",
-                (rs, i) -> new Drink(rs.getLong(1), rs.getString(2)),
+                (rs, i) -> {
+                    JsonNode drink = json.readTree(rs.getString(3)).path("drink");
+                    return new Drink(rs.getLong(1), rs.getString(2), drink.isString() ? drink.asString() : null);
+                },
                 deviceId, fromMs, toMs);
+    }
+
+    @Override
+    public List<EnergyReport> energyReports(String deviceId, long fromMs, long toMs) {
+        return jdbc.query(
+                "SELECT ts, payload FROM journal_entry WHERE device_id = ? AND kind = 'energy' AND ts >= ? AND ts < ? ORDER BY ts",
+                (rs, i) -> new EnergyReport(rs.getLong(1), json.readTree(rs.getString(2)).path("level").asInt(0)),
+                deviceId, fromMs, toMs).stream().filter(r -> r.level() >= 1 && r.level() <= 5).toList();
     }
 
     @Override

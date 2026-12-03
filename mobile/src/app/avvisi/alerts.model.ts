@@ -1,5 +1,8 @@
 // Avvisi, fase 1 (docs/adr/0045): il contratto del server e le funzioni pure dell'app.
 
+import { MessageKey, t, tp } from '../i18n/i18n';
+import { language, locale } from '../i18n/language';
+
 export type AlertLevel = 'attenzione' | 'alto';
 export type AlertSensitivity = 'sensibile' | 'normale' | 'grandi';
 export type AlertDelivery = 'notifica' | 'importante' | 'elenco';
@@ -105,24 +108,25 @@ export interface AlertsConfigPatch {
   >;
 }
 
-export const SENSITIVITY_LABELS: Record<AlertSensitivity, string> = {
-  sensibile: 'Sensibile',
-  normale: 'Normale',
-  grandi: 'Solo grandi scostamenti',
-};
+export const SENSITIVITIES: readonly AlertSensitivity[] = ['sensibile', 'normale', 'grandi'];
+export const DELIVERIES: readonly AlertDelivery[] = ['notifica', 'importante', 'elenco'];
 
-export const DELIVERY_LABELS: Record<AlertDelivery, string> = {
-  notifica: 'Notifica',
-  importante: 'Notifica importante',
-  elenco: "Solo nell'elenco",
-};
+/** The labels are read at call time, so they follow the language (docs/adr/0054). */
+export function sensitivityLabel(code: AlertSensitivity): string {
+  return t(`avvisi.sensitivity.${code}`);
+}
 
-export const COMPARISON_LABELS: Record<CustomComparison, string> = {
-  above_average: 'Sopra la tua media',
-  below_average: 'Sotto la tua media',
-  above: 'Sopra un valore',
-  below: 'Sotto un valore',
-};
+export function deliveryLabel(code: AlertDelivery): string {
+  return t(`avvisi.delivery.${code}`);
+}
+
+export function comparisonLabel(code: CustomComparison): string {
+  return t(`avvisi.comparison.${code}`);
+}
+
+export function levelLabel(code: AlertLevel): string {
+  return t(`avvisi.level.${code}`);
+}
 
 /** Scostamenti dalla tua media che un avviso tuo può chiedere. */
 export const CUSTOM_DEVIATIONS = { min: 1, max: 3, step: 0.5 } as const;
@@ -148,18 +152,28 @@ export function amountRange(
   return isAverageComparison(comparison) ? CUSTOM_DEVIATIONS : metric.value;
 }
 
-/** «3.000», «6,5»: come li scrive il server. */
-export function italianNumber(value: number): string {
+function groupedNumber(value: number, thousands: string, decimal: string): string {
   const rounded = Math.round(value * 100) / 100;
   const [int, dec] = Math.abs(rounded).toString().split('.');
-  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return `${rounded < 0 ? '−' : ''}${grouped}${dec ? `,${dec}` : ''}`;
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, thousands);
+  return `${rounded < 0 ? '−' : ''}${grouped}${dec ? `${decimal}${dec}` : ''}`;
 }
 
-const VALUE_SUFFIX: Record<string, string> = {
-  resting_hr: ' battiti al minuto',
-  hrv: ' ms',
-  sleep_debt: ' ore',
+/** «3.000», «6,5»: come li scrive il server. */
+export function italianNumber(value: number): string {
+  return groupedNumber(value, '.', ',');
+}
+
+/** A number as the server writes it in the current language: «3.000», «6,5» in Italian, «3,000», «6.5» in English. */
+export function ruleNumber(value: number): string {
+  return language() === 'it' ? italianNumber(value) : groupedNumber(value, ',', '.');
+}
+
+/** Metrics whose value the rule name writes with its unit. */
+const VALUE_UNITS: Record<string, MessageKey> = {
+  resting_hr: 'avvisi.rule.unit.resting_hr',
+  hrv: 'avvisi.rule.unit.hrv',
+  sleep_debt: 'avvisi.rule.unit.sleep_debt',
 };
 
 /**
@@ -167,13 +181,19 @@ const VALUE_SUFFIX: Record<string, string> = {
  * «Passi sotto 3.000 per 3 giorni di fila», «Battito a riposo sopra la tua media di 1,5 scostamenti».
  */
 export function customRuleName(metric: CustomMetric, draft: Pick<CustomRuleDraft, 'comparison' | 'amount' | 'days'>): string {
-  const side = draft.comparison === 'above' || draft.comparison === 'above_average' ? 'sopra' : 'sotto';
-  const amount = italianNumber(draft.amount);
+  const above = draft.comparison === 'above' || draft.comparison === 'above_average';
+  const amount = ruleNumber(draft.amount);
+  const unit = VALUE_UNITS[metric.id];
+  const value = unit ? t(unit, { value: amount }) : amount;
   const what = isAverageComparison(draft.comparison)
-    ? `la tua media di ${amount} ${draft.amount === 1 ? 'scostamento' : 'scostamenti'}`
-    : `${amount}${VALUE_SUFFIX[metric.id] ?? ''}`;
-  const streak = draft.days > 1 ? ` per ${draft.days} ${metric.night ? 'notti' : 'giorni'} di fila` : '';
-  return `${metric.name} ${side} ${what}${streak}`;
+    ? t(above ? 'avvisi.rule.aboveAverage' : 'avvisi.rule.belowAverage', {
+        amount,
+        deviations: tp('avvisi.rule.deviations', draft.amount),
+      })
+    : t(above ? 'avvisi.rule.above' : 'avvisi.rule.below', { value });
+  const streak =
+    draft.days > 1 ? t(metric.night ? 'avvisi.rule.streakNights' : 'avvisi.rule.streakDays', { days: draft.days }) : '';
+  return t('avvisi.rule.name', { metric: metric.name, what, streak });
 }
 
 /** Una regola valida per il catalogo: confronto permesso, quantità e giorni negli intervalli. */
@@ -255,15 +275,23 @@ export interface PlannedNotification {
   events: string[];
 }
 
-/** «Il 22 e il 23», «Il 21, il 22 e il 23». */
+const ORDINAL_SUFFIX: Record<string, string> = { one: 'st', two: 'nd', few: 'rd', other: 'th' };
+
+/** The day of the month as a list item: «il 22» in Italian, «22nd» in English. */
+function dayItem(day: number): string {
+  if (language() === 'it') {
+    return t('avvisi.notify.day', { day });
+  }
+  const form = new Intl.PluralRules(locale(), { type: 'ordinal' }).select(day);
+  return t('avvisi.notify.day', { day: `${day}${ORDINAL_SUFFIX[form] ?? 'th'}` });
+}
+
+/** «Il 22 e il 23», «Il 21, il 22 e il 23»; «on the 22nd and 23rd» in English. */
 function daysText(days: readonly string[]): string {
-  const names = [...new Set(days)].sort().map((d) => String(Number(d.slice(8, 10))));
+  const names = [...new Set(days)].sort().map((d) => dayItem(Number(d.slice(8, 10))));
   return names.length === 1
-    ? `il ${names[0]}`
-    : `${names
-        .slice(0, -1)
-        .map((n) => `il ${n}`)
-        .join(', ')} e il ${names.at(-1)}`;
+    ? t('avvisi.notify.daysOne', { first: names[0] })
+    : t('avvisi.notify.daysMany', { list: names.slice(0, -1).join(', '), last: names.at(-1)! });
 }
 
 /**
@@ -293,7 +321,7 @@ export function planNotifications(
   const plans: PlannedNotification[] = later.map((e) => ({
     id: `alert-${e.id}`,
     title: generic ? 'RingLife' : e.title,
-    body: generic ? 'Un nuovo avviso.' : e.body,
+    body: generic ? t('avvisi.notify.generic') : e.body,
     at: when(e.deliverAfter!),
     important: deliveryOf(e.rule) === 'importante',
     route: e.route ?? '/avvisi',
@@ -304,7 +332,7 @@ export function planNotifications(
     plans.push({
       id: `alert-${e.id}`,
       title: generic ? 'RingLife' : e.title,
-      body: generic ? 'Un nuovo avviso.' : e.body,
+      body: generic ? t('avvisi.notify.generic') : e.body,
       at: when(now.getTime()),
       important: deliveryOf(e.rule) === 'importante',
       route: e.route ?? '/avvisi',
@@ -320,10 +348,10 @@ export function planNotifications(
       title: generic
         ? 'RingLife'
         : old
-          ? `Mentre il server non rispondeva: ${nowGroup.length} avvisi`
-          : `${nowGroup.length} avvisi`,
+          ? t('avvisi.notify.manyOffline', { count: nowGroup.length })
+          : t('avvisi.notify.many', { count: nowGroup.length }),
       body: generic
-        ? `${nowGroup.length} nuovi avvisi.`
+        ? t('avvisi.notify.manyGeneric', { count: nowGroup.length })
         : old
           ? `${titles.join('; ')}, ${daysText(nowGroup.map((e) => e.day))}.`
           : `${titles.join('; ')}.`,

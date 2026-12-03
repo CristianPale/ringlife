@@ -1,6 +1,7 @@
 import { DayView } from '../api/api.model';
 import { stressFromServer } from './stress.from-server';
 import { STRESS_SAMPLE } from './stress.sample';
+import { setLanguage } from '../i18n/language';
 
 interface Comp {
   id: string;
@@ -83,5 +84,21 @@ describe('stressFromServer', () => {
     const broken = day('2026-11-11', 85);
     broken.scores['stress'].components = null;
     expect(stressFromServer(STRESS_SAMPLE, [broken])!.signals).toEqual([]);
+  });
+
+  describe('in English', () => {
+    beforeEach(() => setLanguage('en'));
+    afterEach(() => setLanguage('it'));
+
+    it('writes the two signals in English', () => {
+      const [load, evening] = stressFromServer(STRESS_SAMPLE, [day('2026-11-11', 85)])!.signals;
+      expect(load.label).toBe('Time in high stress');
+      expect(load.valueText).toBe('12% of the time');
+      expect(evening.label).toBe('Evening recovery');
+      expect(evening.valueText).toBe('day 42 · evening 33');
+      expect(evening.baselineText).toBe('Lower in the evening is better');
+      const bare = day('2026-11-11', 85, BOTH, { features: {} });
+      expect(stressFromServer(STRESS_SAMPLE, [bare])!.signals[0].valueText).toBe('88 out of 100');
+    });
   });
 });

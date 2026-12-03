@@ -10,6 +10,7 @@ import {
 } from '@ionic/angular';
 import { InfoLinkComponent } from '../guida/info-link.component';
 import { dayName } from '../shared/day-history';
+import { t } from '../i18n/i18n';
 import { AlertsService } from './alerts.service';
 
 /**
@@ -33,20 +34,20 @@ import { AlertsService } from './alerts.service';
     <ion-header [translucent]="false">
       <ion-toolbar>
         <ion-buttons slot="start">
-          <ion-back-button defaultHref="/tabs/oggi" text="" aria-label="Indietro"></ion-back-button>
+          <ion-back-button defaultHref="/tabs/oggi" text="" [attr.aria-label]="t('avvisi.back')"></ion-back-button>
         </ion-buttons>
-        <ion-title>Avvisi</ion-title>
+        <ion-title>{{ t('avvisi.title') }}</ion-title>
       </ion-toolbar>
     </ion-header>
     <ion-content>
       <main class="page">
         <p class="intro">
-          Quando un valore è lontano dal tuo solito, o qualcosa non va con l'anello o il server.
+          {{ t('avvisi.intro') }}
           <app-info topic="avvisi"></app-info>
         </p>
 
         @if (service().length > 0) {
-          <ul class="list" aria-label="Anello e server">
+          <ul class="list" [attr.aria-label]="t('avvisi.serviceList')">
             @for (item of service(); track item.id) {
               <li>
                 <a class="row" [routerLink]="item.route" data-level="servizio">
@@ -59,7 +60,7 @@ import { AlertsService } from './alerts.service';
         }
 
         @if (groups().length === 0 && service().length === 0) {
-          <p class="empty">Nessun avviso negli ultimi 30 giorni.</p>
+          <p class="empty">{{ t('avvisi.empty') }}</p>
         }
         @for (group of groups(); track group.day) {
           <section [attr.aria-labelledby]="'giorno-' + group.day">
@@ -90,17 +91,15 @@ import { AlertsService } from './alerts.service';
           </section>
         }
 
-        <a class="settings" routerLink="/impostazioni/notifiche">Impostazioni degli avvisi</a>
-        <p class="disclaimer">
-          RingLife non è un dispositivo medico. Gli avvisi confrontano i tuoi valori con il tuo
-          solito: non sono diagnosi.
-        </p>
+        <a class="settings" routerLink="/impostazioni/notifiche">{{ t('avvisi.settingsLink') }}</a>
+        <p class="disclaimer">{{ t('avvisi.disclaimer') }}</p>
       </main>
     </ion-content>
   `,
 })
 export class AvvisiPage {
   private readonly alerts = inject(AlertsService);
+  protected readonly t = t;
   protected readonly service = this.alerts.service;
   /** Quelli non visti all'apertura restano evidenziati finché la pagina è aperta. */
   private readonly unseenAtOpen = new Set(

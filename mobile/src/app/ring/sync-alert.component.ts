@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { SyncAlertService } from './sync-alert.service';
+import { t } from '../i18n/i18n';
 
 /** La finestra che dice perché la sincronizzazione non è riuscita. Sopra la schermata di avvio. */
 @Component({
@@ -72,13 +73,13 @@ import { SyncAlertService } from './sync-alert.service';
     @if (alerts.problems(); as problems) {
       <div class="backdrop">
         <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="sync-alert-title">
-          <h2 id="sync-alert-title">Sincronizzazione non riuscita</h2>
+          <h2 id="sync-alert-title">{{ t('ring.syncAlert.title') }}</h2>
           @for (problem of problems; track $index) {
             <p>{{ problem }}</p>
           }
           <div class="actions">
-            <button type="button" (click)="alerts.dismiss()">Chiudi</button>
-            <button type="button" class="primary" (click)="alerts.retry()">Riprova</button>
+            <button type="button" (click)="alerts.dismiss()">{{ t('ring.syncAlert.close') }}</button>
+            <button type="button" class="primary" (click)="alerts.retry()">{{ t('ring.syncAlert.retry') }}</button>
           </div>
         </div>
       </div>
@@ -87,4 +88,5 @@ import { SyncAlertService } from './sync-alert.service';
 })
 export class SyncAlertComponent {
   protected readonly alerts = inject(SyncAlertService);
+  protected readonly t = t;
 }

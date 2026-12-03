@@ -1,11 +1,15 @@
 import {
   Contributor,
   RECOVERY_WEIGHTS,
+  contributorPhrase,
+  contributorWords,
   draggingContributors,
   recoveryScore,
   scoreFromDeviation,
+  splitReading,
   verdictFor,
 } from './recupero.model';
+import { setLanguage } from '../i18n/language';
 import { RECUPERO_SAMPLE } from './recupero.sample';
 import { zoneForScore } from '../oggi/zone';
 
@@ -75,5 +79,39 @@ describe('recupero model', () => {
     expect(history).toHaveLength(90);
     expect(history.slice(-7)).toEqual([78, 82, 76, 72, 80, 69, 64]);
     expect(history.every((v) => v >= 0 && v <= 100)).toBe(true);
+  });
+
+  it('writes where a signal stands, with its weight, and spells out the units', () => {
+    expect(contributorWords(-2, 'up', 0.35)).toEqual({ sub: 'Peggio del solito, peso 35%', tone: 'peggio' });
+    expect(contributorWords(2, 'neutral', 0.15)).toEqual({ sub: 'Più alta del solito, peso 15%', tone: null });
+    expect(contributorWords(null, 'up', 0.1).sub).toBe('In calibrazione, peso 10%');
+    expect(splitReading('38 ms')).toEqual({ value: '38', unit: 'millisecondi' });
+    expect(contributorPhrase('hrv')).toBe('la variabilità della frequenza cardiaca (HRV)');
+  });
+
+  describe('in English', () => {
+    beforeEach(() => setLanguage('en'));
+    afterEach(() => setLanguage('it'));
+
+    it('gives the verdict and the words under each signal', () => {
+      expect(verdictFor(90).title).toBe('You can push');
+      expect(verdictFor(75).title).toBe('A normal day');
+      expect(verdictFor(60).title).toBe('Take it easy today');
+      expect(contributorWords(-2, 'up', 0.35).sub).toBe('Worse than usual, weight 35%');
+      expect(contributorWords(2, 'down', 0.25).sub).toBe('Worse than usual, weight 25%');
+      expect(contributorWords(0.3, 'up', 0.25).sub).toBe('As usual, weight 25%');
+      expect(contributorWords(-2, 'neutral', 0.15).sub).toBe('Lower than usual, weight 15%');
+      expect(splitReading('56 bpm')).toEqual({ value: '56', unit: 'beats per minute' });
+      expect(contributorPhrase('stress')).toBe("yesterday's stress");
+    });
+
+    it('translates the sample signals when the language changes', () => {
+      const [hrv, rhr, temp, sonno] = RECUPERO_SAMPLE.contributors;
+      expect(hrv.fullName).toBe('Heart rate variability');
+      expect(rhr.label).toBe('Resting heart rate');
+      expect(rhr.baselineText).toBe('Your average: 54 bpm');
+      expect(temp.valueText).toBe('+0.0 °C');
+      expect(sonno.valueText).toBe('62 out of 100');
+    });
   });
 });

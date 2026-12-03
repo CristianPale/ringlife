@@ -11,7 +11,7 @@ import { PluginsService } from '../plugins/plugins.service';
 import { Route } from '../api/server-endpoint';
 import { DiarySyncService } from '../diary/diary-sync.service';
 import { RingSyncService } from '../ring/ring-sync.service';
-import { syncedText } from '../ring/ring-status';
+import { syncedText, syncedWhen } from '../ring/ring-status';
 import { describeAttempt } from '../ring/background/background-attempts';
 import { BackgroundBridge } from '../ring/background/ring-background';
 import { OggiDataService } from '../oggi/oggi-data.service';
@@ -58,45 +58,57 @@ import { CAFFEINE_OPTIONS, caffeineServing } from '../diary/journal-labels';
 import { PLUGIN_GUIDE } from '../guida/guide';
 import { AlertsSettingsComponent } from '../avvisi/alerts-settings.component';
 import { AlertsService } from '../avvisi/alerts.service';
+import { LanguageChoice } from '../i18n/language';
+import { MessageKey, t, tp } from '../i18n/i18n';
+import { dateFormat } from '../i18n/i18n';
 
-export const APP_VERSION = '1.2.1';
+export const APP_VERSION = '1.3.0';
 
-const THEME_OPTIONS: readonly ChipOption[] = [
-  { code: 'system', label: 'Sistema' },
-  { code: 'dark', label: 'Scuro' },
-  { code: 'light', label: 'Chiaro' },
-];
+const THEMES: readonly ThemeChoice[] = ['system', 'dark', 'light'];
 
-const HAND_OPTIONS: readonly ChipOption[] = [
-  { code: 'left', label: 'Sinistra' },
-  { code: 'right', label: 'Destra' },
-];
+function themeOptions(): ChipOption[] {
+  return THEMES.map((code) => ({ code, label: t(`settings.theme.${code}`) }));
+}
 
-const FINGER_OPTIONS: readonly ChipOption[] = [
-  { code: 'index', label: 'Indice' },
-  { code: 'middle', label: 'Medio' },
-  { code: 'ring', label: 'Anulare' },
-];
+/** Language names stay in their own language, so anyone can find theirs. */
+function languageOptions(): ChipOption[] {
+  return [
+    { code: 'system', label: t('settings.language.system') },
+    { code: 'it', label: 'Italiano' },
+    { code: 'en', label: 'English' },
+  ];
+}
+
+const HANDS: readonly WearHand[] = ['left', 'right'];
+const FINGERS: readonly WearFinger[] = ['index', 'middle', 'ring'];
+
+function handOptions(): ChipOption[] {
+  return HANDS.map((code) => ({ code, label: t(`settings.ring.hand.${code}`) }));
+}
+
+function fingerOptions(): ChipOption[] {
+  return FINGERS.map((code) => ({ code, label: t(`settings.ring.finger.${code}`) }));
+}
 
 /** Per quanto, dopo un cambio di mano o dito, si ricorda che le misure possono scostarsi. */
 const WEAR_NOTICE_MS = 14 * 86_400_000;
-const WEAR_DAY = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long', timeZone: 'Europe/Rome' });
+const WEAR_DAY: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', timeZone: 'Europe/Rome' };
 
-const SEX_OPTIONS: readonly ChipOption[] = [
-  { code: 'male', label: 'Uomo' },
-  { code: 'female', label: 'Donna' },
-  { code: 'unspecified', label: 'Non indicato' },
-];
+const SEXES: readonly Sex[] = ['male', 'female', 'unspecified'];
 
-const PLUGIN_INFO: Record<PluginId, { name: string; description: string }> = {
-  migraine: { name: 'Emicrania', description: 'Soglie e punti del rischio' },
-  'caffeine-window': { name: 'Finestra caffeina', description: 'Inizio e stop dal risveglio' },
-  circadian: { name: 'Ritmo circadiano', description: 'Punto medio del sonno e luce del mattino' },
-  'social-jetlag': { name: 'Jet lag sociale', description: 'Quanto si sposta il sonno nel fine settimana' },
-  'vitamin-d': { name: 'Vitamina D', description: "Minuti al sole con l'indice UV di casa" },
-  'weekly-report': { name: 'Report settimanale', description: 'Sonno, movimento e recupero a confronto con la settimana prima, in Oggi' },
-  training: { name: 'Allenamento e respirazione', description: 'Allenamento con le zone del battito e respirazione guidata' },
-};
+function sexOptions(): ChipOption[] {
+  return SEXES.map((code) => ({ code, label: t(`settings.profile.sex.${code}`) }));
+}
+
+/** Name and description of each plugin, under its switch. Read when shown, so they follow the language. */
+function pluginInfo(): Record<PluginId, { name: string; description: string }> {
+  return Object.fromEntries(
+    PLUGIN_IDS.map((id) => [
+      id,
+      { name: t(`settings.plugin.${id}`), description: t(`settings.plugin.${id}.description`) },
+    ]),
+  ) as Record<PluginId, { name: string; description: string }>;
+}
 
 const SLEEP_GOALS: readonly number[] = Array.from(
   { length: (SLEEP_GOAL_MAX - SLEEP_GOAL_MIN) / SLEEP_GOAL_STEP + 1 },
@@ -106,20 +118,24 @@ const SLEEP_GOALS: readonly number[] = Array.from(
 export type SettingsSectionId = 'anello' | 'obiettivi' | 'abitudini' | 'profilo' | 'plugin' | 'notifiche' | 'server' | 'aspetto';
 
 /** Le sezioni delle impostazioni, nell'ordine dell'elenco. Ognuna è una pagina: `/impostazioni/<id>`. */
-export const SETTINGS_SECTIONS: readonly { id: SettingsSectionId; title: string }[] = [
-  { id: 'anello', title: 'Anello' },
-  { id: 'obiettivi', title: 'Obiettivi' },
-  { id: 'abitudini', title: 'Abitudini' },
-  { id: 'profilo', title: 'Profilo' },
-  { id: 'plugin', title: 'Plugin' },
-  { id: 'notifiche', title: 'Notifiche' },
-  { id: 'server', title: 'Server di casa' },
-  { id: 'aspetto', title: 'Aspetto' },
+export const SETTINGS_SECTIONS: readonly SettingsSectionId[] = [
+  'anello',
+  'obiettivi',
+  'abitudini',
+  'profilo',
+  'plugin',
+  'notifiche',
+  'server',
+  'aspetto',
 ];
+
+function sectionTitle(id: SettingsSectionId): string {
+  return t(`settings.section.${id}` as MessageKey);
+}
 
 /** «1 caffè alle 08:00». */
 export function habitText(habit: HabitualCaffeine): string {
-  return `${caffeineServing(habit.drink)} alle ${habit.time}`;
+  return t('settings.habit', { serving: caffeineServing(habit.drink), time: habit.time });
 }
 
 /**
@@ -152,10 +168,10 @@ export function habitText(habit: HabitualCaffeine): string {
           <ion-back-button
             [defaultHref]="current() ? '/impostazioni' : '/tabs/oggi'"
             text=""
-            [attr.aria-label]="current() ? 'Indietro a Impostazioni' : 'Indietro a Oggi'"
+            [attr.aria-label]="current() ? t('settings.backToSettings') : t('settings.backToToday')"
           ></ion-back-button>
         </ion-buttons>
-        <ion-title>{{ current()?.title ?? 'Impostazioni' }}</ion-title>
+        <ion-title>{{ current()?.title ?? t('settings.title') }}</ion-title>
       </ion-toolbar>
     </ion-header>
 
@@ -164,7 +180,7 @@ export function habitText(habit: HabitualCaffeine): string {
         @if (!current()) {
           <app-ring-card></app-ring-card>
 
-          <nav aria-label="Sezioni delle impostazioni">
+          <nav [attr.aria-label]="t('settings.sectionsNav')">
             <ul class="menu">
               @for (item of menu(); track item.id) {
                 <li>
@@ -180,113 +196,122 @@ export function habitText(habit: HabitualCaffeine): string {
             </ul>
           </nav>
 
-          <ul class="menu" aria-label="Aiuto">
+          <ul class="menu" [attr.aria-label]="t('settings.help')">
             <li>
               <a class="menu-link" routerLink="/guida">
                 <span class="menu-text">
-                  <span class="menu-title">Guida</span>
-                  <span class="menu-summary">Che cosa vuol dire ogni numero e come si calcola</span>
+                  <span class="menu-title">{{ t('settings.guide') }}</span>
+                  <span class="menu-summary">{{ t('settings.guideSummary') }}</span>
                 </span>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
               </a>
             </li>
           </ul>
+
+          <section class="card language" aria-labelledby="lingua">
+            <h2 id="lingua" class="field-label">{{ t('settings.language') }}</h2>
+            <app-chip-group
+              variant="segment"
+              [label]="t('settings.language')"
+              [options]="languageOptions()"
+              [selected]="[s().language]"
+              (changed)="setLanguage($event)"
+            ></app-chip-group>
+            <p class="hint">{{ t('settings.language.hint') }}</p>
+          </section>
         }
 
         @if (current()?.id === 'anello') {
         <section aria-labelledby="anello">
-          <h2 id="anello" class="section-title sr-only">Anello</h2>
+          <h2 id="anello" class="section-title sr-only">{{ t('settings.section.anello') }}</h2>
           <div class="card">
-            <p class="ring-status">Batteria {{ battery() }}%{{ ringSync.charging() ? ', in carica' : '' }} · {{ syncText() }}</p>
+            <p class="ring-status">{{ t(ringSync.charging() ? 'settings.ring.statusCharging' : 'settings.ring.status', { percent: battery(), sync: syncText() }) }}</p>
             @if (!devices.linked() && !s().demoRing) {
-              <p class="hint">Anello scollegato da RingLife: per leggerlo tocca Riconnetti nella scheda in cima alle Impostazioni.</p>
+              <p class="hint">{{ t('settings.ring.unlinkedHint') }}</p>
             } @else if (!ringSync.hasRing()) {
-              <p class="hint">Dati di esempio: l'anello non è ancora collegato.</p>
+              <p class="hint">{{ t('settings.ring.sampleData') }}</p>
             }
             <button type="button" class="button" [disabled]="!ringSync.active() || ringSync.syncing()" aria-describedby="sync-hint" (click)="syncNow()">
-              {{ ringSync.syncing() ? 'Sincronizzo…' : 'Sincronizza ora' }}
+              {{ ringSync.syncing() ? t('settings.ring.syncing') : t('settings.ring.syncNow') }}
             </button>
             <p id="sync-hint" class="hint" role="status">{{ ringSyncText() }}</p>
             @for (warning of ringWarnings(); track warning) {
               <p class="hint" role="status">{{ warning }}</p>
             }
             <app-switch-row
-              label="Anello di prova"
-              description="Usa dati inventati al posto dell'anello, per provare il percorso fino al server. Non sono dati tuoi."
+              [label]="t('settings.ring.demo')"
+              [description]="t('settings.ring.demoDescription')"
               [checked]="s().demoRing"
               (toggled)="setDemoRing($event)"
             ></app-switch-row>
 
             <label class="field">
-              <span class="field-label">Misura del battito</span>
+              <span class="field-label">{{ t('settings.ring.hrInterval') }}</span>
               <select [value]="s().ring.hrIntervalMin" (change)="setInterval($any($event.target).value)">
                 @for (minutes of hrIntervals; track minutes) {
-                  <option [value]="minutes" [selected]="minutes === s().ring.hrIntervalMin">ogni {{ minutes }} min</option>
+                  <option [value]="minutes" [selected]="minutes === s().ring.hrIntervalMin">{{ t('settings.ring.everyMinutes', { minutes }) }}</option>
                 }
               </select>
             </label>
             <app-switch-row
-              label="Misura dello stress"
-              description="L'anello stima il livello di stress dal battito."
+              [label]="t('settings.ring.stress')"
+              [description]="t('settings.ring.stressDescription')"
               [checked]="s().ring.stress"
               (toggled)="setRing({ stress: $event })"
             ></app-switch-row>
             <app-switch-row
-              label="Misura dell'ossigeno nel sangue (SpO2)"
-              description="La saturazione di ossigeno, in percentuale. Serve al respiro notturno."
+              [label]="t('settings.ring.spo2')"
+              [description]="t('settings.ring.spo2Description')"
               [checked]="s().ring.spo2"
               (toggled)="setRing({ spo2: $event })"
             ></app-switch-row>
             <app-switch-row
-              label="Variabilità del battito (HRV)"
-              description="Quanto varia il tempo tra un battito e l'altro: misura il recupero. Soprattutto di notte."
+              [label]="t('settings.ring.hrv')"
+              [description]="t('settings.ring.hrvDescription')"
               [checked]="s().ring.hrv"
               (toggled)="setRing({ hrv: $event })"
             ></app-switch-row>
             <app-switch-row
-              label="Temperatura"
-              description="Temperatura della pelle del dito. Conta solo quanto si scosta dalla tua media."
+              [label]="t('settings.ring.temperature')"
+              [description]="t('settings.ring.temperatureDescription')"
               [checked]="s().ring.temperature"
               (toggled)="setRing({ temperature: $event })"
             ></app-switch-row>
             <p class="hint">
-              Le misure scelte si applicano alla prossima sincronizzazione. A ogni lettura l'app controlla che l'anello le
-              abbia ancora accese, e le riaccende se le ha perse.
+              {{ t('settings.ring.measuresHint') }}
               @if (measuresRestoredText(); as text) {
                 {{ text }}
               }
             </p>
             <div class="field">
-              <span class="field-label">Firmware</span>
-              <span class="value">{{ firmware() ?? 'non ancora letto' }}</span>
+              <span class="field-label">{{ t('settings.ring.firmware') }}</span>
+              <span class="value">{{ firmware() ?? t('settings.ring.notRead') }}</span>
             </div>
             <p class="hint">{{ firmwareText() }}</p>
-            <p class="field-label">Mano</p>
+            <p class="field-label">{{ t('settings.ring.hand') }}</p>
             <app-chip-group
               variant="segment"
-              label="Mano"
-              [options]="handOptions"
+              [label]="t('settings.ring.hand')"
+              [options]="handOptions()"
               [selected]="[s().wear.hand]"
               (changed)="setWear('hand', $event)"
             ></app-chip-group>
-            <p class="field-label">Dito</p>
+            <p class="field-label">{{ t('settings.ring.finger') }}</p>
             <app-chip-group
               variant="segment"
-              label="Dito"
-              [options]="fingerOptions"
+              [label]="t('settings.ring.finger')"
+              [options]="fingerOptions()"
               [selected]="[s().wear.finger]"
               (changed)="setWear('finger', $event)"
             ></app-chip-group>
             <p class="hint">
-              All'anello non serve saperlo. Conta per i tuoi dati: di solito si consiglia l'indice della mano che usi di meno,
-              con l'anello ben aderente. Ogni dito ha la sua temperatura, e se cambi mano o dito per qualche giorno
-              temperatura e battito possono scostarsi dalla tua media.
+              {{ t('settings.ring.wearHint') }}
               @if (wearChangedText(); as text) {
                 {{ text }}
               }
             </p>
             <label class="field">
-              <span class="field-label">Lettura in background</span>
+              <span class="field-label">{{ t('settings.ring.background') }}</span>
               <select [value]="s().background.intervalMin" (change)="setBackground({ intervalMin: +$any($event.target).value })">
                 @for (minutes of backgroundIntervals; track minutes) {
                   <option [value]="minutes" [selected]="minutes === s().background.intervalMin">{{ backgroundLabel(minutes) }}</option>
@@ -294,31 +319,25 @@ export function habitText(habit: HabitualCaffeine): string {
               </select>
             </label>
             <p class="hint">
-              Con l'app chiusa il telefono legge l'anello al massimo con questa frequenza: decide iOS quando, di solito ogni una o
-              due ore, e una volta dopo il risveglio abituale. Dopo ogni lettura prova a inviare i dati al server e a controllare
-              gli avvisi. Se chiudi l'app scorrendola via, riparte solo quando la riapri: per leggere anche allora servono le
-              automazioni di Comandi.
+              {{ t('settings.ring.backgroundHint') }}
               @if (lastBackgroundText(); as text) {
                 {{ text }}
               }
             </p>
-            <a class="plugin-guide" routerLink="/guida/automazioni">Quali automazioni di Comandi creare</a>
-            <button type="button" class="button" (click)="openShortcuts()">Apri Comandi</button>
+            <a class="plugin-guide" routerLink="/guida/automazioni">{{ t('settings.ring.shortcutsGuide') }}</a>
+            <button type="button" class="button" (click)="openShortcuts()">{{ t('settings.ring.openShortcuts') }}</button>
             @if (backgroundAttempts().length > 0) {
-              <p class="field-label">Ultimi tentativi in background</p>
+              <p class="field-label">{{ t('settings.ring.attempts') }}</p>
               <ul class="attempts">
                 @for (line of backgroundAttempts(); track $index) {
                   <li>{{ line }}</li>
                 }
               </ul>
-              <p class="hint">
-                iOS sono le letture che decide il telefono, Comandi quelle delle tue automazioni. Una lettura ha tra 18 e 25
-                secondi: se si ferma sempre allo stesso punto, quel punto è il problema.
-              </p>
+              <p class="hint">{{ t('settings.ring.attemptsHint') }}</p>
             }
             <app-switch-row
-              label="Avvisi della batteria"
-              description="Una notifica quando l'anello scende al 20% e al 10%."
+              [label]="t('settings.ring.batteryAlerts')"
+              [description]="t('settings.ring.batteryAlertsDescription')"
               [checked]="s().background.batteryAlerts"
               (toggled)="setBackground({ batteryAlerts: $event })"
             ></app-switch-row>
@@ -328,10 +347,10 @@ export function habitText(habit: HabitualCaffeine): string {
 
         @if (current()?.id === 'obiettivi') {
         <section aria-labelledby="obiettivi">
-          <h2 id="obiettivi" class="section-title sr-only">Obiettivi</h2>
+          <h2 id="obiettivi" class="section-title sr-only">{{ t('settings.section.obiettivi') }}</h2>
           <div class="card">
             <label class="field">
-              <span class="field-label">Ore di sonno</span>
+              <span class="field-label">{{ t('settings.goals.sleep') }}</span>
               <select (change)="setSleepGoal($any($event.target).value)">
                 @for (minutes of sleepGoals; track minutes) {
                   <option [value]="minutes" [selected]="minutes === s().sleepGoalMin">{{ formatGoal(minutes) }}</option>
@@ -339,15 +358,15 @@ export function habitText(habit: HabitualCaffeine): string {
               </select>
             </label>
             <label class="field">
-              <span class="field-label">A letto entro</span>
+              <span class="field-label">{{ t('settings.goals.bedtime') }}</span>
               <input type="time" [value]="s().bedtime" (change)="setTime('bedtime', $any($event.target))" />
             </label>
             <label class="field">
-              <span class="field-label">Risveglio abituale</span>
+              <span class="field-label">{{ t('settings.goals.wakeTime') }}</span>
               <input type="time" [value]="s().wakeTime" (change)="setTime('wakeTime', $any($event.target))" />
             </label>
             <label class="field">
-              <span class="field-label">Passi al giorno</span>
+              <span class="field-label">{{ t('settings.goals.steps') }}</span>
               <input
                 type="number"
                 inputmode="numeric"
@@ -358,42 +377,39 @@ export function habitText(habit: HabitualCaffeine): string {
                 (change)="setSteps($any($event.target))"
               />
             </label>
-            <p class="hint">Passi: da {{ formatSteps(stepsMin) }} a {{ formatSteps(stepsMax) }}.</p>
+            <p class="hint">{{ t('settings.goals.stepsRange', { min: formatSteps(stepsMin), max: formatSteps(stepsMax) }) }}</p>
           </div>
         </section>
         }
 
         @if (current()?.id === 'abitudini') {
         <section aria-labelledby="abitudini">
-          <h2 id="abitudini" class="section-title sr-only">Abitudini</h2>
+          <h2 id="abitudini" class="section-title sr-only">{{ t('settings.section.abitudini') }}</h2>
           <div class="card">
-            <p class="field-label">Caffeina abituale</p>
-            <p class="hint">
-              Quello che bevi ogni giorno alla stessa ora. Il Diario lo segna da solo, senza un tocco, e conta per il
-              plugin Emicrania come una voce registrata. Il giorno che salti, toglilo dal Diario.
-            </p>
+            <p class="field-label">{{ t('settings.habits.caffeine') }}</p>
+            <p class="hint">{{ t('settings.habits.hint') }}</p>
             @for (habit of s().habitualCaffeine; track habit.id) {
               <div class="field habit">
                 <span class="field-label">{{ habitText(habit) }}</span>
                 <button type="button" class="button habit-remove" [attr.aria-label]="removeHabitLabel(habit)" (click)="removeHabit(habit.id)">
-                  Togli
+                  {{ t('settings.habits.remove') }}
                 </button>
               </div>
             }
             @if (s().habitualCaffeine.length < maxHabits) {
-              <p class="field-label">Aggiungi un'abitudine</p>
+              <p class="field-label">{{ t('settings.habits.add') }}</p>
               <app-chip-group
                 variant="segment"
-                label="Bevanda"
+                [label]="t('settings.habits.drink')"
                 [options]="caffeineOptions"
                 [selected]="[habitDrink()]"
                 (changed)="setHabitDrink($event)"
               ></app-chip-group>
               <label class="field">
-                <span class="field-label">Ogni giorno alle</span>
+                <span class="field-label">{{ t('settings.habits.everyDayAt') }}</span>
                 <input type="time" [value]="habitTime()" (change)="setHabitTime($any($event.target))" />
               </label>
-              <button type="button" class="button" (click)="addHabit()">Aggiungi</button>
+              <button type="button" class="button" (click)="addHabit()">{{ t('settings.habits.addButton') }}</button>
             }
           </div>
         </section>
@@ -401,22 +417,20 @@ export function habitText(habit: HabitualCaffeine): string {
 
         @if (current()?.id === 'profilo') {
         <section aria-labelledby="profilo">
-          <h2 id="profilo" class="section-title sr-only">Profilo</h2>
+          <h2 id="profilo" class="section-title sr-only">{{ t('settings.section.profilo') }}</h2>
           <div class="card">
-            <p class="hint">
-              Servono a stimare le calorie giornaliere. Restano sul tuo telefono e non lasciano mai il tuo server di casa.
-            </p>
-            <p class="field-label">Sesso</p>
+            <p class="hint">{{ t('settings.profile.hint') }}</p>
+            <p class="field-label">{{ t('settings.profile.sex') }}</p>
             <app-chip-group
               variant="segment"
-              label="Sesso"
-              [options]="sexOptions"
+              [label]="t('settings.profile.sex')"
+              [options]="sexOptions()"
               [selected]="[s().profile.sex]"
               (changed)="setSex($event)"
             ></app-chip-group>
-            <p class="hint">Serve alla formula del metabolismo. Se non lo indichi si usa la media tra le due.</p>
+            <p class="hint">{{ t('settings.profile.sexHint') }}</p>
             <label class="field">
-              <span class="field-label">Anno di nascita</span>
+              <span class="field-label">{{ t('settings.profile.birthYear') }}</span>
               <input
                 type="number"
                 inputmode="numeric"
@@ -427,7 +441,7 @@ export function habitText(habit: HabitualCaffeine): string {
               />
             </label>
             <label class="field">
-              <span class="field-label">Altezza (cm)</span>
+              <span class="field-label">{{ t('settings.profile.height') }}</span>
               <input
                 type="number"
                 inputmode="numeric"
@@ -438,7 +452,7 @@ export function habitText(habit: HabitualCaffeine): string {
               />
             </label>
             <label class="field">
-              <span class="field-label">Peso (kg)</span>
+              <span class="field-label">{{ t('settings.profile.weight') }}</span>
               <input
                 type="number"
                 inputmode="decimal"
@@ -449,47 +463,46 @@ export function habitText(habit: HabitualCaffeine): string {
                 (change)="setProfileNumber('weightKg', $any($event.target))"
               />
             </label>
-            <p class="hint">
-              Un campo vuoto o fuori scala non viene salvato: senza anno, altezza e peso le calorie non si stimano.
-            </p>
+            <p class="hint">{{ t('settings.profile.fieldsHint') }}</p>
           </div>
         </section>
         }
 
         @if (current()?.id === 'plugin') {
         <section aria-labelledby="plugin">
-          <h2 id="plugin" class="section-title sr-only">Plugin</h2>
+          <h2 id="plugin" class="section-title sr-only">{{ t('settings.section.plugin') }}</h2>
           <div class="card">
+            @let info = pluginInfo();
             @for (id of pluginIds; track id) {
               <app-switch-row
-                [label]="pluginInfo[id].name"
-                [description]="pluginInfo[id].description"
+                [label]="info[id].name"
+                [description]="info[id].description"
                 [checked]="s().plugins[id]"
                 (toggled)="setPlugin(id, $event)"
               ></app-switch-row>
-              <a class="plugin-guide" [routerLink]="['/guida', pluginGuide[id]]">Come funziona {{ pluginInfo[id].name }}</a>
+              <a class="plugin-guide" [routerLink]="['/guida', pluginGuide[id]]">{{ t('settings.plugin.howItWorks', { name: info[id].name }) }}</a>
               @if (configurable(id); as view) {
                 <app-plugin-config [plugin]="view"></app-plugin-config>
               }
             }
-            <p class="hint">Le card dei plugin compaiono in Oggi quando il telefono è collegato al server.</p>
+            <p class="hint">{{ t('settings.plugin.hint') }}</p>
           </div>
         </section>
         }
 
         @if (current()?.id === 'notifiche') {
         <section aria-labelledby="notifiche">
-          <h2 id="notifiche" class="section-title sr-only">Notifiche</h2>
+          <h2 id="notifiche" class="section-title sr-only">{{ t('settings.section.notifiche') }}</h2>
           <app-alerts-settings></app-alerts-settings>
         </section>
         }
 
         @if (current()?.id === 'server') {
         <section aria-labelledby="server">
-          <h2 id="server" class="section-title sr-only">Server di casa</h2>
+          <h2 id="server" class="section-title sr-only">{{ t('settings.section.server') }}</h2>
           <div class="card">
             <label class="field">
-              <span class="field-label">Indirizzo</span>
+              <span class="field-label">{{ t('settings.server.address') }}</span>
               <input
                 type="url"
                 inputmode="url"
@@ -504,10 +517,10 @@ export function habitText(habit: HabitualCaffeine): string {
               />
             </label>
             @if (serverError()) {
-              <p id="server-error" class="error" role="alert">Inserisci un indirizzo che inizia con https:// o http://.</p>
+              <p id="server-error" class="error" role="alert">{{ t('settings.server.addressError') }}</p>
             }
             <label class="field">
-              <span class="field-label">Indirizzo sulla rete di casa (facoltativo)</span>
+              <span class="field-label">{{ t('settings.server.homeAddress') }}</span>
               <input
                 type="url"
                 inputmode="url"
@@ -522,16 +535,9 @@ export function habitText(habit: HabitualCaffeine): string {
               />
             </label>
             @if (homeError()) {
-              <p id="home-error" class="error" role="alert">
-                Inserisci l'indirizzo di un dispositivo della rete di casa, per esempio 192.168.1.20:8080. Altri indirizzi non
-                sono accettati.
-              </p>
+              <p id="home-error" class="error" role="alert">{{ t('settings.server.homeError') }}</p>
             }
-            <p id="home-hint" class="hint">
-              Serve per usare il server dal Wi-Fi di casa senza tenere Tailscale attivo. L'app prova prima l'indirizzo
-              sicuro e usa questo solo se il primo non risponde. Sulla rete di casa i dati viaggiano senza cifratura: lascialo
-              vuoto se non vuoi questo compromesso.
-            </p>
+            <p id="home-hint" class="hint">{{ t('settings.server.homeHint') }}</p>
             <p class="hint server-status" role="status">{{ serverStatusText() }}</p>
             <button
               type="button"
@@ -539,39 +545,31 @@ export function habitText(habit: HabitualCaffeine): string {
               [disabled]="s().serverUrl === '' || serverStatus() === 'checking'"
               (click)="checkServer()"
             >
-              Verifica
+              {{ t('settings.server.check') }}
             </button>
             @if (s().serverUrl !== '') {
-              <p class="hint">Identificativo di questo telefono: <code>{{ credentials.hardwareId() }}</code></p>
+              <p class="hint">{{ t('settings.server.phoneId') }} <code>{{ credentials.hardwareId() }}</code></p>
               @if (paired()) {
-                <p class="paired">Questo telefono è collegato al server.</p>
+                <p class="paired">{{ t('settings.server.paired') }}</p>
                 <button type="button" class="button" [disabled]="demoState() === 'sending'" (click)="uploadDemo()">
-                  Carica dati di prova
+                  {{ t('settings.server.uploadDemo') }}
                 </button>
-                <p class="hint">
-                  Invia 10 giorni di dati inventati (sonno, battito, passi) per vedere gli indici calcolati dal server.
-                  Usali solo con un server di prova: restano nel database insieme ai dati veri.
-                </p>
+                <p class="hint">{{ t('settings.server.demoHint') }}</p>
                 @if (demoMessage(); as message) {
                   <p class="hint" role="status">{{ message }}</p>
                 }
                 <button type="button" class="button" [disabled]="diarySync.restoring()" (click)="restoreDiary()">
-                  Ripristina il diario dal server
+                  {{ t('settings.server.restoreDiary') }}
                 </button>
                 @if (restoreMessage(); as message) {
                   <p class="hint" role="status">{{ message }}</p>
                 }
-                <p class="hint">
-                  Annota l'identificativo: su un telefono nuovo serve a ritrovare qui i tuoi dati, diario compreso.
-                </p>
-                <button type="button" class="button" (click)="unpair()">Scollega</button>
-                <p class="hint">
-                  Scollegare cancella il collegamento solo su questo telefono. Per togliere l'accesso sul server,
-                  collega di nuovo il telefono: il vecchio accesso smette di funzionare.
-                </p>
+                <p class="hint">{{ t('settings.server.noteId') }}</p>
+                <button type="button" class="button" (click)="unpair()">{{ t('settings.server.unpair') }}</button>
+                <p class="hint">{{ t('settings.server.unpairHint') }}</p>
               } @else {
                 <label class="field">
-                  <span class="field-label">Ripristina un telefono precedente</span>
+                  <span class="field-label">{{ t('settings.server.restorePhone') }}</span>
                   <input
                     #previous
                     type="text"
@@ -584,11 +582,11 @@ export function habitText(habit: HabitualCaffeine): string {
                   />
                 </label>
                 @if (idError()) {
-                  <p id="id-error" class="error" role="alert">Identificativo non valido: servono 8-80 caratteri tra lettere, cifre, punto, trattino.</p>
+                  <p id="id-error" class="error" role="alert">{{ t('settings.server.idError') }}</p>
                 }
-                <button type="button" class="button" (click)="useId(previous)">Usa questo identificativo</button>
+                <button type="button" class="button" (click)="useId(previous)">{{ t('settings.server.useId') }}</button>
                 <label class="field">
-                  <span class="field-label">Segreto di registrazione</span>
+                  <span class="field-label">{{ t('settings.server.secret') }}</span>
                   <input
                     #secret
                     type="password"
@@ -600,44 +598,44 @@ export function habitText(habit: HabitualCaffeine): string {
                     [attr.aria-invalid]="pairError() ? 'true' : null"
                   />
                 </label>
-                <p class="hint">Lo trovi nelle opzioni dell'app RingLife in Home Assistant. Non viene salvato.</p>
+                <p class="hint">{{ t('settings.server.secretHint') }}</p>
                 @if (pairError()) {
                   <p id="pair-error" class="error" role="alert">{{ pairError() }}</p>
                 }
                 <button type="button" class="button" [disabled]="pairing()" (click)="pair(secret)">
-                  Collega questo telefono
+                  {{ t('settings.server.pair') }}
                 </button>
               }
             }
             <p class="hint" role="status">{{ diarySyncText() }}</p>
             @if (paired()) {
               <button type="button" class="button" [disabled]="diarySync.syncing() || diarySync.pending() === 0" (click)="sendDiary()">
-                Invia il diario
+                {{ t('settings.server.sendDiary') }}
               </button>
             }
           </div>
                   <a class="menu-link" routerLink="/benvenuto" aria-describedby="rifai-hint">
-            <span class="menu-title">Rifai la configurazione guidata</span>
+            <span class="menu-title">{{ t('settings.server.redoSetup') }}</span>
           </a>
-          <p id="rifai-hint" class="hint">Server, anello, profilo e prima lettura, un passo alla volta. Non cancella niente.</p>
+          <p id="rifai-hint" class="hint">{{ t('settings.server.redoSetupHint') }}</p>
         </section>
         }
 
         @if (current()?.id === 'aspetto') {
         <section aria-labelledby="aspetto">
-          <h2 id="aspetto" class="section-title sr-only">Aspetto</h2>
+          <h2 id="aspetto" class="section-title sr-only">{{ t('settings.section.aspetto') }}</h2>
           <div class="card">
-            <p class="field-label">Tema</p>
+            <p class="field-label">{{ t('settings.appearance.theme') }}</p>
             <app-chip-group
               variant="segment"
-              label="Tema"
-              [options]="themeOptions"
+              [label]="t('settings.appearance.theme')"
+              [options]="themeOptions()"
               [selected]="[s().theme]"
               (changed)="setTheme($event)"
             ></app-chip-group>
             <app-switch-row
-              label="Penombra durante un episodio"
-              description="Toni più spenti, niente animazioni."
+              [label]="t('settings.appearance.penombra')"
+              [description]="t('settings.appearance.penombraDescription')"
               [checked]="s().penombra"
               (toggled)="setPenombra($event)"
             ></app-switch-row>
@@ -648,9 +646,9 @@ export function habitText(habit: HabitualCaffeine): string {
         @if (!current()) {
           <div class="brand-header">
             <app-logo [size]="40" [wordmark]="true"></app-logo>
-            <p class="hint">Il tuo anello, a casa tua: i dati restano sul server di casa.</p>
+            <p class="hint">{{ t('settings.tagline') }}</p>
           </div>
-          <p class="footer">RingLife {{ version }} · non è un dispositivo medico</p>
+          <p class="footer">{{ t('settings.footer', { version }) }}</p>
         }
       </main>
     </ion-content>
@@ -672,15 +670,19 @@ export class SettingsPage {
   private alertsSummary(): string {
     const config = this.alerts.config();
     if (!config) {
-      return 'Avvisi: da scegliere con il server collegato';
+      return t('settings.summary.alertsNone');
     }
     const on = config.rules.filter((r) => r.enabled).length;
-    return `${on} avvisi accesi · silenzio ${config.settings.quietStart}-${config.settings.quietEnd}`;
+    return tp('settings.summary.alerts', on, { start: config.settings.quietStart, end: config.settings.quietEnd });
   }
 
   /** La pagina della Guida di ogni plugin, sotto il suo interruttore. */
   protected readonly pluginGuide = PLUGIN_GUIDE;
-  protected readonly current = computed(() => SETTINGS_SECTIONS.find((item) => item.id === this.section()) ?? null);
+  protected readonly t = t;
+  protected readonly current = computed(() => {
+    const id = SETTINGS_SECTIONS.find((item) => item === this.section());
+    return id ? { id, title: sectionTitle(id) } : null;
+  });
 
   protected readonly s = this.service.settings;
   protected readonly serverError = signal(false);
@@ -700,60 +702,69 @@ export class SettingsPage {
     const settings = this.s();
     const profile = settings.profile;
     const enabled = PLUGIN_IDS.filter((id) => settings.plugins[id]).length;
-    const theme = THEME_OPTIONS.find((option) => option.code === settings.theme)?.label ?? '';
+    const theme = t(`settings.theme.${settings.theme}`);
     const summaries: Record<SettingsSectionId, string> = {
       anello:
         this.devices.linked() || settings.demoRing
-          ? `Batteria ${this.battery()}%${this.ringSync.charging() ? ', in carica' : ''} · ${this.syncText()}`
-          : 'Scollegato da RingLife',
-      obiettivi: `${formatHoursMinutes(settings.sleepGoalMin)} di sonno · ${formatThousands(settings.stepsGoal)} passi`,
+          ? [
+              t('settings.summary.battery', { percent: this.battery() }) +
+                (this.ringSync.charging() ? `, ${t('settings.summary.charging')}` : ''),
+              this.syncText(),
+            ].join(' · ')
+          : t('settings.summary.ringUnlinked'),
+      obiettivi: t('settings.summary.goals', {
+        sleep: formatHoursMinutes(settings.sleepGoalMin),
+        steps: formatThousands(settings.stepsGoal),
+      }),
       abitudini:
         settings.habitualCaffeine.length === 0
-          ? 'Nessuna caffeina abituale'
+          ? t('settings.summary.noHabits')
           : settings.habitualCaffeine.map((h) => habitText(h)).join(' · '),
       profilo:
         profile.birthYear !== null && profile.heightCm !== null && profile.weightKg !== null
-          ? 'Compilato: servono alle calorie'
-          : 'Da compilare per stimare le calorie',
-      plugin: `${enabled} accesi su ${PLUGIN_IDS.length}`,
+          ? t('settings.summary.profileDone')
+          : t('settings.summary.profileTodo'),
+      plugin: t('settings.summary.plugins', { enabled, total: PLUGIN_IDS.length }),
       notifiche: this.alertsSummary(),
-      server: this.paired() ? 'Telefono collegato' : settings.serverUrl === '' ? 'Non configurato' : 'Indirizzo salvato',
-      aspetto: `Tema: ${theme}`,
+      server: this.paired()
+        ? t('settings.summary.serverPaired')
+        : settings.serverUrl === ''
+          ? t('settings.summary.serverNone')
+          : t('settings.summary.serverSaved'),
+      aspetto: t('settings.summary.appearance', { theme }),
     };
-    return SETTINGS_SECTIONS.map((item) => ({ ...item, summary: summaries[item.id] }));
+    return SETTINGS_SECTIONS.map((id) => ({ id, title: sectionTitle(id), summary: summaries[id] }));
   });
 
   protected readonly serverStatusText = computed(() => {
     if (this.s().serverUrl === '') {
-      return 'Non configurato.';
+      return t('settings.server.status.none');
     }
     switch (this.serverStatus()) {
       case 'checking':
-        return 'Verifica in corso…';
+        return t('settings.server.status.checking');
       case 'up':
-        return this.serverRoute() === 'home'
-          ? 'Raggiungibile sulla rete di casa, senza cifratura.'
-          : 'Raggiungibile.';
+        return this.serverRoute() === 'home' ? t('settings.server.status.upHome') : t('settings.server.status.up');
       case 'down':
         return describeApiError('offline');
       default:
-        return 'Indirizzo salvato. Non ancora verificato.';
+        return t('settings.server.status.saved');
     }
   });
 
   protected readonly diarySyncText = computed(() => {
     if (!this.paired()) {
-      return 'Il diario resta sul telefono finché non colleghi un server.';
+      return t('settings.diary.local');
     }
     const error = this.diarySync.error();
     if (error) {
-      return `Diario: invio non riuscito. ${describeApiError(error.kind)}`;
+      return t('settings.diary.failed', { reason: describeApiError(error.kind) });
     }
     const pending = this.diarySync.pending();
     if (this.diarySync.syncing()) {
-      return 'Diario: invio in corso…';
+      return t('settings.diary.sending');
     }
-    return pending === 0 ? 'Diario: tutto inviato.' : `Diario: ${pending} ${pending === 1 ? 'elemento' : 'elementi'} da inviare.`;
+    return pending === 0 ? t('settings.diary.allSent') : tp('settings.diary.pending', pending);
   });
 
   protected readonly ringSync = inject(RingSyncService);
@@ -764,14 +775,12 @@ export class SettingsPage {
   protected readonly firmwareText = computed(() => {
     const device = this.devices.device();
     const note = device ? firmwareNote(device, Date.now()) : null;
-    const base = device?.firmware
-      ? "Si controlla a ogni lettura dell'anello."
-      : "Si legge dall'anello alla prossima lettura.";
-    return `${note ? `${note} ` : ''}${base} RingLife non aggiorna il firmware: un aggiornamento può cambiare i formati dei dati che legge.`;
+    const base = device?.firmware ? t('settings.ring.firmwareChecked') : t('settings.ring.firmwareNext');
+    return `${note ? `${note} ` : ''}${base} ${t('settings.ring.firmwareNoUpdate')}`;
   });
   protected readonly wearChangedText = computed(() => {
     const at = this.s().wear.changedAt;
-    return at !== null && Date.now() - at < WEAR_NOTICE_MS ? `Cambiato il ${WEAR_DAY.format(new Date(at))}.` : null;
+    return at !== null && Date.now() - at < WEAR_NOTICE_MS ? t('settings.ring.wearChanged', { date: dateFormat(WEAR_DAY).format(new Date(at)) }) : null;
   });
   protected readonly battery = computed(() => this.ringSync.last()?.battery ?? OGGI_SAMPLE.batteryPercent);
   protected readonly syncText = computed(() => {
@@ -781,7 +790,7 @@ export class SettingsPage {
   /** Cosa sta succedendo o cosa è andato storto nel sync, in una frase. */
   protected readonly ringSyncText = computed(() => {
     if (this.ringSync.syncing()) {
-      return this.ringSync.step() === 'ring' ? "Leggo l'anello…" : 'Invio i dati al server…';
+      return this.ringSync.step() === 'ring' ? t('settings.ring.reading') : t('settings.ring.sending');
     }
     const ringError = this.ringSync.ringError();
     if (ringError) {
@@ -789,18 +798,18 @@ export class SettingsPage {
     }
     const uploadError = this.ringSync.uploadError();
     if (uploadError) {
-      return `Invio al server non riuscito. ${describeApiError(uploadError.kind)}`;
+      return t('settings.ring.uploadFailed', { reason: describeApiError(uploadError.kind) });
     }
     const pending = this.ringSync.pending();
     if (pending > 0) {
       return this.ringSync.serverConnected()
-        ? `${pending} ${pending === 1 ? 'dato' : 'dati'} da inviare al server.`
-        : `${pending} ${pending === 1 ? 'dato' : 'dati'} sul telefono: si inviano quando colleghi un server.`;
+        ? tp('settings.ring.pending', pending)
+        : tp('settings.ring.pendingNoServer', pending);
     }
     if (this.ringSync.hasRing()) {
-      return 'Tutto aggiornato.';
+      return t('settings.ring.upToDate');
     }
-    return this.devices.linked() ? "La sincronizzazione arriva con il collegamento all'anello." : 'Anello scollegato da RingLife.';
+    return this.devices.linked() ? t('settings.ring.waitingForRing') : t('settings.ring.unlinked');
   });
 
   /** Avvisi che non fermano il sync ma vanno detti: misure non scritte sull'anello, valori impossibili scartati. */
@@ -808,13 +817,11 @@ export class SettingsPage {
     const warnings: string[] = [];
     const settingsError = this.ringSync.settingsError();
     if (settingsError) {
-      warnings.push(`Le misure scelte non sono state scritte sull'anello. ${settingsError}`);
+      warnings.push(t('settings.ring.settingsNotWritten', { reason: settingsError }));
     }
     const discarded = this.ringSync.discarded();
     if (discarded > 0) {
-      warnings.push(
-        `${discarded} ${discarded === 1 ? 'valore scartato' : 'valori scartati'} perché impossibile (per esempio un battito di 255): se succede spesso, la lettura dell'anello ha un errore.`,
-      );
+      warnings.push(tp('settings.ring.discarded', discarded));
     }
     return warnings;
   });
@@ -827,13 +834,14 @@ export class SettingsPage {
   );
   protected readonly lastBackgroundText = computed(() => {
     const at = this.ringSync.lastBackground();
-    return at === null ? null : `Ultima lettura in background: ${syncedText(at, new Date()).toLowerCase()}.`;
+    return at === null ? null : t('settings.ring.lastBackground', { when: lowerFirst(syncedText(at, new Date())) });
   });
   protected readonly sleepGoals = SLEEP_GOALS;
   protected readonly stepsMin = STEPS_GOAL_MIN;
   protected readonly stepsMax = STEPS_GOAL_MAX;
-  protected readonly themeOptions = THEME_OPTIONS;
-  protected readonly sexOptions = SEX_OPTIONS;
+  protected readonly themeOptions = computed(themeOptions);
+  protected readonly languageOptions = computed(languageOptions);
+  protected readonly sexOptions = computed(sexOptions);
   private readonly habits = inject(HabitualCaffeineService);
   protected readonly caffeineOptions = CAFFEINE_OPTIONS;
   protected readonly maxHabits = MAX_HABITS;
@@ -841,8 +849,8 @@ export class SettingsPage {
   /** La bevanda e l'ora della prossima abitudine, prima di «Aggiungi». */
   protected readonly habitDrink = signal<CaffeineDrink>('coffee');
   protected readonly habitTime = signal('08:00');
-  protected readonly handOptions = HAND_OPTIONS;
-  protected readonly fingerOptions = FINGER_OPTIONS;
+  protected readonly handOptions = computed(handOptions);
+  protected readonly fingerOptions = computed(fingerOptions);
   protected readonly birthMin = BIRTH_YEAR_MIN;
   protected readonly birthMax = BIRTH_YEAR_MAX;
   protected readonly heightMin = HEIGHT_MIN_CM;
@@ -850,7 +858,7 @@ export class SettingsPage {
   protected readonly weightMin = WEIGHT_MIN_KG;
   protected readonly weightMax = WEIGHT_MAX_KG;
   protected readonly pluginIds = PLUGIN_IDS;
-  protected readonly pluginInfo = PLUGIN_INFO;
+  protected readonly pluginInfo = computed(pluginInfo);
 
   constructor() {
     // I parametri dei plugin vengono dal server: si leggono aprendo le Impostazioni, non solo da Oggi.
@@ -878,9 +886,11 @@ export class SettingsPage {
 
   protected backgroundLabel(minutes: number): string {
     if (minutes === 0) {
-      return 'Spenta';
+      return t('settings.ring.backgroundOff');
     }
-    return minutes < 60 ? `Al massimo ogni ${minutes} minuti` : `Al massimo ogni ${minutes / 60} ${minutes === 60 ? 'ora' : 'ore'}`;
+    return minutes < 60
+      ? t('settings.ring.backgroundMinutes', { minutes })
+      : tp('settings.ring.backgroundHours', minutes / 60);
   }
 
   /** Misure che l'anello aveva perso e che l'ultima lettura ha riacceso (docs/adr/0049). */
@@ -889,8 +899,9 @@ export class SettingsPage {
     if (!restored) {
       return null;
     }
-    const when = syncedText(restored.at, new Date()).replace(/^Sincronizzato /, '');
-    return `L'anello aveva spento: ${restored.names.join(', ')}. RingLife ha riacceso tutto ${when}.`;
+    // «alle 07:41», «ieri alle 22:10»: the time phrase without «Sincronizzato».
+    const when = syncedWhen(restored.at, new Date());
+    return t('settings.ring.measuresRestored', { names: restored.names.join(', '), when });
   });
 
   /** Apre Comandi per creare le automazioni (docs/adr/0048). */
@@ -961,7 +972,7 @@ export class SettingsPage {
   }
 
   protected removeHabitLabel(habit: HabitualCaffeine): string {
-    return `Togli l'abitudine: ${habitText(habit)}`;
+    return t('settings.habits.removeLabel', { habit: habitText(habit) });
   }
 
   protected removeHabit(id: string): Promise<void> {
@@ -1051,7 +1062,7 @@ export class SettingsPage {
   protected async pair(secret: HTMLInputElement): Promise<void> {
     const value = secret.value;
     if (value.trim() === '') {
-      this.pairError.set('Inserisci il segreto di registrazione.');
+      this.pairError.set(t('settings.server.secretMissing'));
       return;
     }
     this.pairing.set(true);
@@ -1087,7 +1098,11 @@ export class SettingsPage {
       const data = await this.api.uploadSamples(samples, offset);
       await this.oggiData.refresh(now);
       this.demoMessage.set(
-        `Caricati ${data.inserted} campioni e ${sleep.inserted} notti nuovi (già presenti: ${data.duplicates + sleep.duplicates}).`,
+        t('settings.server.demoUploaded', {
+          samples: data.inserted,
+          nights: sleep.inserted,
+          duplicates: data.duplicates + sleep.duplicates,
+        }),
       );
     } catch (error) {
       const kind = error instanceof ApiError ? error.kind : toApiError(error).kind;
@@ -1111,15 +1126,15 @@ export class SettingsPage {
     const error = this.diarySync.error();
     this.restoreMessage.set(
       error
-        ? `Ripristino non riuscito. ${describeApiError(error.kind)}`
+        ? t('settings.server.restoreFailed', { reason: describeApiError(error.kind) })
         : added === 0
-          ? 'Il telefono ha già tutto il diario del server.'
+          ? t('settings.server.restoreNothing')
           : this.restoredText(added),
     );
   }
 
   private restoredText(added: number): string {
-    return `Riportati ${added} ${added === 1 ? 'elemento' : 'elementi'} del diario.`;
+    return tp('settings.server.restored', added);
   }
 
   protected sendDiary(): void {
@@ -1137,7 +1152,35 @@ export class SettingsPage {
     }
   }
 
+  protected setLanguage(codes: string[]): void {
+    // Same as the theme: a second tap on the active choice keeps it.
+    if (codes.length > 0) {
+      void this.service.update({ language: codes[0] as LanguageChoice }).then(() => this.reloadServerTexts());
+    }
+  }
+
+  /**
+   * Plugin cards, alert names and the alert catalogue come written by the server in the language of the last request
+   * (docs/adr/0054): after a change they are fetched again, so they follow the new language.
+   */
+  private reloadServerTexts(): void {
+    if (this.paired() === null) {
+      return;
+    }
+    void this.plugins.refresh();
+    void this.alerts.refresh();
+    void this.alerts.loadConfig();
+  }
+
   protected setPenombra(enabled: boolean): void {
     void this.service.update({ penombra: enabled });
   }
+}
+
+/**
+ * Lowers only the first letter: «Sincronizzato alle…» becomes «sincronizzato alle…» while an English month name
+ * («on 3 December») keeps its capital.
+ */
+function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
 }

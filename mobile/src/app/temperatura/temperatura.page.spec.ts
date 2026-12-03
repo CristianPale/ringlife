@@ -6,6 +6,7 @@ import { RingSyncService } from '../ring/ring-sync.service';
 import { TemperatureLogService } from '../ring/temperature-log.service';
 import { SettingsService } from '../settings/settings.service';
 import { TemperaturaPage } from './temperatura.page';
+import { setLanguage } from '../i18n/language';
 
 describe('TemperaturaPage', () => {
   async function render(setup?: () => Promise<void>) {
@@ -67,5 +68,21 @@ describe('TemperaturaPage', () => {
     const now = Date.now();
     const root = await render(() => TestBed.inject(TemperatureLogService).addMeasure(now - 60_000, 36.6));
     expect(root.querySelector('.when')?.textContent).toMatch(/, misura a comando$/);
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('writes the page in English, the finger temperature still an estimate', async () => {
+      setLanguage('en');
+      const now = Date.now();
+      const root = await render(() => TestBed.inject(TemperatureLogService).addMeasure(now - 60_000, 36.4));
+      expect(root.querySelector('ion-title')?.textContent).toBe('Temperature');
+      expect(root.querySelector('.number')?.textContent).toBe('36.4');
+      expect(root.querySelector('.when')?.textContent).toMatch(/^(Today|Yesterday) at \d\d:\d\d, measured on demand$/);
+      expect(root.querySelector('.read button')?.textContent?.trim()).toBe('Measure now');
+      expect(root.textContent).toContain('it is not a thermometer reading');
+      expect(root.textContent).toContain('RingLife is not a medical device');
+    });
   });
 });

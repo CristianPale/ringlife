@@ -19,6 +19,8 @@ import com.ringlife.backend.compute.DailyComputationService;
 import com.ringlife.backend.compute.ComputeSettings;
 import com.ringlife.backend.compute.History;
 import com.ringlife.backend.diary.DiaryLog;
+import com.ringlife.backend.i18n.DeviceLanguages;
+import com.ringlife.backend.i18n.Language;
 import com.ringlife.backend.weather.PressureHistory;
 import com.ringlife.backend.weather.UvHistory;
 
@@ -29,6 +31,9 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * Registro e valutazione dei plugin (ADR 0013). Ogni plugin e' isolato: un errore in uno registra solo il tipo
  * dell'errore, lascia il suo risultato precedente e non tocca gli altri. Mai un valore di salute nei log.
+ *
+ * <p>Results are written in the device's language (ADR 0054); {@link #evaluateAll} after a change of language rewrites
+ * today's results, the ones the app reads.
  */
 @Service
 public class PluginService {
@@ -47,6 +52,7 @@ public class PluginService {
     private final UvHistory uv;
     private final ComputeSettings settings;
     private final DailyComputationService computation;
+    private final DeviceLanguages languages;
     private final Clock clock;
     private final ObjectMapper json;
 
@@ -59,6 +65,7 @@ public class PluginService {
             UvHistory uv,
             ComputeSettings settings,
             DailyComputationService computation,
+            DeviceLanguages languages,
             Clock clock,
             ObjectMapper json) {
         Set<String> seen = new HashSet<>();
@@ -75,6 +82,7 @@ public class PluginService {
         this.uv = uv;
         this.settings = settings;
         this.computation = computation;
+        this.languages = languages;
         this.clock = clock;
         this.json = json;
     }
@@ -97,7 +105,8 @@ public class PluginService {
     /** Tutti i plugin registrati, con il risultato del giorno (oggi se `day` e' null). */
     public List<PluginView> list(String deviceId, LocalDate day) {
         LocalDate date = day == null ? computation.today() : day;
-        return plugins.values().stream().map(plugin -> view(deviceId, plugin, date)).toList();
+        Language language = languages.of(deviceId);
+        return plugins.values().stream().map(plugin -> view(deviceId, plugin, date, language)).toList();
     }
 
     /**
@@ -107,7 +116,7 @@ public class PluginService {
     public PluginView update(String deviceId, String pluginId, Boolean enabled, Map<String, Object> config) {
         Plugin plugin = plugins.get(pluginId);
         if (plugin == null) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "Plugin sconosciuto");
+            throw new ApiException(HttpStatus.NOT_FOUND, "error.unknownPlugin");
         }
         if (config != null) {
             plugin.manifest().complete(config);
@@ -120,10 +129,13 @@ public class PluginService {
         if (nextEnabled) {
             evaluate(deviceId, plugin, today);
         }
-        return view(deviceId, plugin, today);
+        return view(deviceId, plugin, today, languages.of(deviceId));
     }
 
-    /** Le entita' di Home Assistant dichiarate dai plugin registrati, nell'ordine dei plugin. */
+    /**
+     * Le entita' di Home Assistant dichiarate dai plugin registrati, nell'ordine dei plugin. From the Italian manifests:
+     * Home Assistant stays Italian (ADR 0054).
+     */
     public List<PluginManifest.EntityDef> entityDefinitions() {
         return plugins.values().stream().flatMap(plugin -> plugin.manifest().entities().stream()).toList();
     }
@@ -187,7 +199,7 @@ public class PluginService {
         return settings.zone();
     }
 
-    private PluginView view(String deviceId, Plugin plugin, LocalDate day) {
+    private PluginView view(String deviceId, Plugin plugin, LocalDate day, Language language) {
         PluginRepository.State state = repository.state(deviceId, plugin.id()).orElse(null);
         boolean enabled = state == null || state.enabled();
         Map<String, Object> config = plugin.manifest().complete(chosen(state));
@@ -195,7 +207,7 @@ public class PluginService {
                 ? repository.result(deviceId, plugin.id(), day.toString(), plugin.manifest().version())
                         .map(json::readTree).orElse(null)
                 : null;
-        return new PluginView(plugin.manifest(), enabled, config, result);
+        return new PluginView(plugin.manifest(language), enabled, config, result);
     }
 
     private void evaluate(String deviceId, Plugin plugin, LocalDate day) {
@@ -214,18 +226,22 @@ public class PluginService {
         }
     }
 
-    /** Il contesto di un plugin per un dispositivo, con la sua configurazione completata. Serve anche al report al medico. */
+    /**
+     * Il contesto di un plugin per un dispositivo, con la sua configurazione completata, nella lingua del dispositivo.
+     * Serve anche al report al medico.
+     */
     PluginContext contextFor(String deviceId, String pluginId, LocalDate day) {
         Plugin plugin = plugins.get(pluginId);
         if (plugin == null) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "Plugin sconosciuto");
+            throw new ApiException(HttpStatus.NOT_FOUND, "error.unknownPlugin");
         }
         return contextFor(deviceId, plugin, repository.state(deviceId, pluginId).orElse(null), day);
     }
 
     private PluginContext contextFor(String deviceId, Plugin plugin, PluginRepository.State state, LocalDate day) {
         return new PluginContext(
-                deviceId, day, clock.instant(), zone(), plugin.manifest().complete(chosen(state)), history, diary, pressure, uv);
+                deviceId, day, clock.instant(), zone(), plugin.manifest().complete(chosen(state)), history, diary, pressure, uv,
+                languages.of(deviceId));
     }
 
     private Map<String, Object> chosen(PluginRepository.State state) {

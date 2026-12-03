@@ -1,7 +1,11 @@
 import { Component, computed, input, linkedSignal, output } from '@angular/core';
 import { dateText, dayNumber, monthOf, monthTitle, monthWeeks, shiftMonth } from './day-calendar';
+import { t } from '../i18n/i18n';
 
-const WEEKDAYS = ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'];
+/** Short weekday names, Monday first, in the current language. */
+function weekdays(): string[] {
+  return t('shared.calendar.weekdays').split(',');
+}
 
 /**
  * Un mese da sfogliare per scegliere un giorno passato (docs/adr/0032). Si toccano solo i giorni che la pagina sa
@@ -100,16 +104,16 @@ const WEEKDAYS = ['lun', 'mar', 'mer', 'gio', 'ven', 'sab', 'dom'];
   `,
   template: `
     <div class="month">
-      <button type="button" class="step" [disabled]="!canGoBack()" aria-label="Mese precedente" (click)="month.set(shift(-1))">
+      <button type="button" class="step" [disabled]="!canGoBack()" [attr.aria-label]="t('shared.calendar.previousMonth')" (click)="month.set(shift(-1))">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"></path></svg>
       </button>
       <h3 class="title" aria-live="polite">{{ title() }}</h3>
-      <button type="button" class="step" [disabled]="!canGoForward()" aria-label="Mese successivo" (click)="month.set(shift(1))">
+      <button type="button" class="step" [disabled]="!canGoForward()" [attr.aria-label]="t('shared.calendar.nextMonth')" (click)="month.set(shift(1))">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"></path></svg>
       </button>
     </div>
     <div class="grid" role="group" [attr.aria-label]="title()">
-      @for (name of weekdays; track name) {
+      @for (name of weekdays(); track name) {
         <span class="weekday" aria-hidden="true">{{ name }}</span>
       }
       @for (week of weeks(); track $index) {
@@ -144,7 +148,8 @@ export class DayCalendarComponent {
   readonly today = input<string | null>(null);
   readonly picked = output<string>();
 
-  protected readonly weekdays = WEEKDAYS;
+  protected readonly t = t;
+  protected readonly weekdays = computed(() => weekdays());
   /** Il mese sfogliato: all'inizio quello del giorno mostrato. */
   protected readonly month = linkedSignal(() => monthOf(this.selected()));
   protected readonly available = computed(() => new Set(this.days()));
@@ -169,6 +174,6 @@ export class DayCalendarComponent {
 
   protected dayLabel(day: string): string {
     const text = dateText(day, new Date());
-    return this.available().has(day) ? text : `${text}, nessun dato`;
+    return this.available().has(day) ? text : t('shared.calendar.noData', { date: text });
   }
 }

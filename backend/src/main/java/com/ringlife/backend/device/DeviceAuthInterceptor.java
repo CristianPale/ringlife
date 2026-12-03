@@ -1,5 +1,6 @@
 package com.ringlife.backend.device;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
@@ -15,6 +16,8 @@ import java.util.Map;
 /**
  * Controlla il token Bearer sulle rotte `/api/v1/devices/{deviceId}/...`. Un token vale solo per il proprio
  * dispositivo: con il token di un altro telefono si riceve lo stesso 401 di un token sbagliato.
+ *
+ * <p>Once the device is known, its language follows the request's `Accept-Language` ({@link DeviceLanguageSync}).
  */
 @Component
 class DeviceAuthInterceptor implements HandlerInterceptor {
@@ -22,9 +25,11 @@ class DeviceAuthInterceptor implements HandlerInterceptor {
     static final String BEARER = "Bearer ";
 
     private final TokenService tokens;
+    private final DeviceLanguageSync language;
 
-    DeviceAuthInterceptor(TokenService tokens) {
+    DeviceAuthInterceptor(TokenService tokens, DeviceLanguageSync language) {
         this.tokens = tokens;
+        this.language = language;
     }
 
     @Override
@@ -37,8 +42,9 @@ class DeviceAuthInterceptor implements HandlerInterceptor {
         String pathDevice = variables == null ? null : variables.get("deviceId");
         boolean ok = tokens.deviceFor(token).filter(device -> device.equals(pathDevice)).isPresent();
         if (!ok) {
-            throw new ApiException(HttpStatus.UNAUTHORIZED, "Token non valido");
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "error.invalidToken");
         }
+        language.apply(pathDevice, request.getHeader(HttpHeaders.ACCEPT_LANGUAGE));
         return true;
     }
 }

@@ -3,6 +3,7 @@ import { timeText } from '../temperatura/temperatura.model';
 import { DayHrChartComponent } from './day-hr-chart.component';
 import { HeartToday } from './heart-today';
 import { InfoLinkComponent } from '../guida/info-link.component';
+import { t } from '../i18n/i18n';
 
 /**
  * «Battito di oggi» in Oggi (docs/adr/0035): l'ultima misura dell'anello con l'ora, il grafico del giorno e una riga
@@ -56,27 +57,27 @@ import { InfoLinkComponent } from '../guida/info-link.component';
   `,
   template: `
     <section class="heart" aria-labelledby="battito">
-      <h2 id="battito">Battito di oggi <app-info topic="battito-oggi"></app-info></h2>
+      <h2 id="battito">{{ t('oggi.heart.title') }} <app-info topic="battito-oggi"></app-info></h2>
       @if (heart(); as h) {
         <p class="heart-now">
           <span class="heart-value">{{ h.last.bpm }}</span>
-          <span class="heart-unit">battiti al minuto, alle {{ clockText(h.last.ts) }}</span>
+          <span class="heart-unit">{{ t('oggi.heart.unit', { time: clockText(h.last.ts) }) }}</span>
         </p>
         <app-day-hr-chart [points]="h.points" [nowMin]="nowMin()" [resting]="resting()" [gapMin]="gapMin()"></app-day-hr-chart>
         <p class="heart-note">
-          Oggi da {{ h.low.bpm }} a {{ h.high.bpm }} battiti al minuto. L'anello lo misura da solo ogni {{ intervalMin() }}
-          minuti, quando lo porti.
+          {{ t('oggi.heart.note', { low: h.low.bpm, high: h.high.bpm, interval: intervalMin() }) }}
           @if (resting() !== null) {
-            La linea tratteggiata è il tuo battito a riposo di notte.
+            {{ t('oggi.heart.restingLine') }}
           }
         </p>
       } @else {
-        <p class="heart-note">Nessuna misura oggi. Il battito arriva con la prossima lettura dell'anello.</p>
+        <p class="heart-note">{{ t('oggi.heart.none') }}</p>
       }
     </section>
   `,
 })
 export class HeartTodayComponent {
+  protected readonly t = t;
   readonly heart = input.required<HeartToday | null>();
   readonly nowMin = input<number | null>(null);
   readonly resting = input<number | null>(null);

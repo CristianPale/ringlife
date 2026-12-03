@@ -4,6 +4,8 @@
  * Lo scostamento è `(x − mediana) / (1,4826 · MAD)` limitato a [−3, 3] (docs/scores.md), calcolato dal server.
  */
 
+import { t } from '../i18n/i18n';
+
 export type Standing = 'meglio' | 'solito' | 'peggio';
 
 /**
@@ -16,10 +18,22 @@ export const MAX_DEVIATION = 3;
 /** Le tacche: la fascia «il tuo solito» è mediana ± 1,5 scostamenti. */
 export const USUAL_BAND = 1.5;
 
-export const STANDING_LABELS: Record<Standing, string> = {
-  meglio: 'Meglio del solito',
-  solito: 'Come al solito',
-  peggio: 'Peggio del solito',
+/** Le parole sul tuo solito, nella lingua di adesso: ogni lettura chiama `t()` (docs/adr/0054). */
+export function standingLabel(standing: Standing): string {
+  return t(`livella.standing.${standing}`);
+}
+
+/** Le stesse parole come tabella; ogni voce si legge al momento, quindi segue il cambio di lingua. */
+export const STANDING_LABELS: Readonly<Record<Standing, string>> = {
+  get meglio() {
+    return standingLabel('meglio');
+  },
+  get solito() {
+    return standingLabel('solito');
+  },
+  get peggio() {
+    return standingLabel('peggio');
+  },
 };
 
 /** Dentro le tacche (estremi compresi) è «come al solito». */

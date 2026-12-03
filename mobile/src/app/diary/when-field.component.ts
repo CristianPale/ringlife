@@ -1,6 +1,7 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { Clock } from './clock';
 import { formatClock, resolveStart } from './headache-time';
+import { t } from '../i18n/i18n';
 
 /**
  * Testata di uno sheet di registrazione: titolo, «adesso, alle HH:mm» e «Cambia ora».
@@ -16,13 +17,13 @@ import { formatClock, resolveStart } from './headache-time';
         <span class="when">{{ whenLabel() }}</span>
       </div>
       <button type="button" class="link" [attr.aria-expanded]="editing()" (click)="toggleEditing()">
-        Cambia ora
+        {{ t('diary.when.change') }}
       </button>
     </div>
 
     @if (editing()) {
       <div class="time-field">
-        <label for="start-time">{{ question() }}</label>
+        <label for="start-time">{{ questionText() }}</label>
         <input id="start-time" type="time" [value]="time()" (input)="onTime($event)" />
       </div>
     }
@@ -34,7 +35,11 @@ export class WhenFieldComponent {
   readonly title = input.required<string>();
   /** Parola che apre la frase: «Inizio» → «Inizio adesso, alle 07:44». Vuota: «Adesso, alle 07:44». */
   readonly lead = input('');
-  readonly question = input('A che ora?');
+  /** La domanda sopra il campo dell'ora. Senza: «A che ora?», nella lingua di adesso. */
+  readonly question = input<string | null>(null);
+
+  protected readonly t = t;
+  protected readonly questionText = computed(() => this.question() ?? t('diary.when.question'));
 
   protected readonly editing = signal(false);
   /** Orario scelto («HH:mm»). Vuoto: adesso. */
@@ -50,12 +55,15 @@ export class WhenFieldComponent {
   protected readonly whenLabel = computed(() => {
     const lead = this.lead();
     const start = this.resolve();
+    const time = formatClock(start);
     if (!this.time()) {
-      return lead ? `${lead} adesso, alle ${formatClock(start)}` : `Adesso, alle ${formatClock(start)}`;
+      return lead ? t('diary.when.lead.now', { lead, time }) : t('diary.when.now', { time });
     }
-    const day = start.getDate() !== this.clock.now().getDate() ? 'ieri ' : '';
-    const text = `${day}alle ${formatClock(start)}`;
-    return lead ? `${lead} ${text}` : text.charAt(0).toUpperCase() + text.slice(1);
+    const yesterday = start.getDate() !== this.clock.now().getDate();
+    if (lead) {
+      return t(yesterday ? 'diary.when.lead.yesterdayAt' : 'diary.when.lead.at', { lead, time });
+    }
+    return t(yesterday ? 'diary.when.yesterdayAt' : 'diary.when.at', { time });
   });
 
   protected toggleEditing(): void {

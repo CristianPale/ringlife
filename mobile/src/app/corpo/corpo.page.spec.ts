@@ -3,10 +3,12 @@ import { provideRouter } from '@angular/router';
 import { PLAIN_STORE } from '../api/key-value-store';
 import { InMemoryKeyValueStore } from '../api/testing';
 import { HeartRateLogService } from '../ring/heart-rate-log.service';
+import { TemperatureLogService } from '../ring/temperature-log.service';
 import { OggiDataService } from '../oggi/oggi-data.service';
 import { SessionHistoryService } from '../session/session-history.service';
 import { SettingsService } from '../settings/settings.service';
 import { CorpoPage } from './corpo.page';
+import { setLanguage } from '../i18n/language';
 
 describe('CorpoPage', () => {
   async function render() {
@@ -67,6 +69,44 @@ describe('CorpoPage', () => {
     expect(bars).toHaveLength(8);
     expect(bars[7].getAttribute('aria-label')).toBe('Questa settimana: 30 minuti');
     expect(root.querySelector('a.session-history')?.getAttribute('href')).toBe('/sessioni');
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('switches titles, rows, sessions, heart rate and disclaimer to English live', async () => {
+      const root = await render();
+      setLanguage('en');
+      root.fixture.detectChanges();
+      expect(root.querySelector('h1')?.textContent?.trim()).toBe('Body');
+      expect(Array.from(root.querySelectorAll('nav.rows .row-name')).map((el) => el.textContent)).toEqual(['Temperature', 'Measure now']);
+      expect(root.querySelector('nav.rows')?.getAttribute('aria-label')).toBe('Measurements');
+      expect(root.textContent).toContain('No heart rate readings yet');
+      expect(root.querySelector('.session-name')?.textContent).toBe('Workout');
+      expect(root.querySelector('.session-last')?.textContent).toBe('No sessions yet: tap to start.');
+      expect(root.querySelector('.disclaimer')?.textContent?.trim()).toBe(
+        'RingLife is not a medical device. Heart rate, temperature and calories are estimates from the ring.',
+      );
+
+      const now = new Date('2026-11-22T14:00:00Z');
+      await TestBed.inject(HeartRateLogService).add([{ metric: 'HR', ts: now.getTime() - 5 * 60_000, value: 72 }], now.getTime());
+      TestBed.inject(OggiDataService).tick(now);
+      root.fixture.detectChanges();
+      expect(root.querySelector('.heart h2')?.textContent?.trim()).toBe("Today's heart rate");
+      expect(root.querySelector('.heart-unit')?.textContent).toBe('beats per minute, at 14:55');
+      expect(root.querySelector('.heart-note')?.textContent).toContain('Today from 72 to 72 beats per minute.');
+    });
+
+    it('writes the latest temperature with the English decimal point', async () => {
+      const root = await render();
+      await TestBed.inject(TemperatureLogService).addMeasure(Date.now(), 36.54);
+      root.fixture.detectChanges();
+      const value = () => root.querySelector('nav.rows a[href="/temperatura"] .row-value')?.textContent ?? '';
+      expect(value()).toMatch(/^36,5 °C, alle \d\d:\d\d$/);
+      setLanguage('en');
+      root.fixture.detectChanges();
+      expect(value()).toMatch(/^36\.5 °C, at \d\d:\d\d$/);
+    });
   });
 
   it('hides the sessions when the plugin is turned off', async () => {

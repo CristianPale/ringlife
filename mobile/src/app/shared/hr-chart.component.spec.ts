@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { HrChartComponent, HrPoint } from './hr-chart.component';
+import { setLanguage } from '../i18n/language';
 
 describe('HrChartComponent', () => {
   const points: HrPoint[] = [
@@ -55,5 +56,15 @@ describe('HrChartComponent', () => {
   it('marks the latest value while live', () => {
     const { root } = render(false, true);
     expect(root.querySelector('circle.dot')).not.toBeNull();
+  });
+
+  describe('in English', () => {
+    afterEach(() => setLanguage('it'));
+
+    it('describes the session in English', () => {
+      setLanguage('en');
+      const { root } = render(false);
+      expect(root.querySelector('svg')?.getAttribute('aria-label')).toBe('Heart rate over 3:00: from 64 to 72 beats per minute.');
+    });
   });
 });

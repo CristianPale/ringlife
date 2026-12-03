@@ -1,5 +1,6 @@
 import { Injectable, effect, inject } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
+import { language } from '../../i18n/language';
 import { SettingsService } from '../../settings/settings.service';
 import { RingDeviceService } from '../ring-device.service';
 import { BackgroundBridge, RING_WATCH_HOURS } from './ring-background';
@@ -37,6 +38,11 @@ export class BackgroundConfigService {
         ringWatchHours: linked && ringWatch ? RING_WATCH_HOURS : 0,
         // Il compito notturno segue la lettura in background (docs/adr/0048).
         wakeMin: interval > 0 ? minutesOfDay(settings.wakeTime) : -1,
+        // L'anello non registra la temperatura da solo: la misura RingLife, se è accesa (docs/adr/0053).
+        autoTemperature: linked && settings.ring.temperature,
+        bedMin: interval > 0 ? minutesOfDay(settings.bedtime) : -1,
+        // The language signal, not the choice: «Sistema» is resolved here, and a change reconfigures the native side.
+        language: language(),
       });
     });
   }

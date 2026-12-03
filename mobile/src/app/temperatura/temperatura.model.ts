@@ -1,17 +1,18 @@
 import { TemperatureReading } from '../ring/temperature-log.service';
+import { dateFormat, formatDecimal } from '../i18n/i18n';
 
 const KEY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' });
-const TIME = new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' });
-const HOUR = new Intl.DateTimeFormat('it-IT', { hour: 'numeric', minute: 'numeric', hourCycle: 'h23', timeZone: 'Europe/Rome' });
+const TIME: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' };
+const HOUR: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: 'numeric', hourCycle: 'h23', timeZone: 'Europe/Rome' };
 
-/** «36,4». */
+/** «36,4» (Italian), «36.4» (English). */
 export function celsiusText(value: number): string {
-  return value.toFixed(1).replace('.', ',');
+  return formatDecimal(value, 1);
 }
 
 /** «14:30». */
 export function timeText(ts: number): string {
-  return TIME.format(new Date(ts));
+  return dateFormat(TIME).format(new Date(ts));
 }
 
 /** Il giorno di Roma, `2026-11-19`. */
@@ -21,7 +22,7 @@ export function romeDay(ts: number): string {
 
 /** Minuti dalla mezzanotte di Roma. */
 export function minuteOfDay(ts: number): number {
-  const [h, m] = HOUR.format(new Date(ts)).split(':').map(Number);
+  const [h, m] = dateFormat(HOUR).format(new Date(ts)).split(':').map(Number);
   return h * 60 + m;
 }
 

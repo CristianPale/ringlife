@@ -1,5 +1,6 @@
 import { SamplePayload, SleepSessionPayload } from '../api/api.model';
 import { RingSettings } from '../settings/settings.model';
+import { t } from '../i18n/i18n';
 
 /** Ciò che una lettura ha dato e il server non ha ancora, con l'offset di fuso usato in quel momento (docs/adr/0018). */
 export interface QueuedBatch {
@@ -46,14 +47,13 @@ export function sameRingSettings(a: RingSettings | null, b: RingSettings): boole
   return a !== null && a.hrIntervalMin === b.hrIntervalMin && a.stress === b.stress && a.spo2 === b.spo2 && a.hrv === b.hrv && a.temperature === b.temperature;
 }
 
-/** I nomi delle misure, per dire quali l'anello aveva diverse da quelle scelte (docs/adr/0049). */
-export const MEASURE_NAMES: Record<keyof RingSettings, string> = {
-  hrIntervalMin: 'battito',
-  stress: 'stress',
-  spo2: 'ossigeno nel sangue (SpO2)',
-  hrv: 'variabilità del battito (HRV)',
-  temperature: 'temperatura',
-};
+/** Le misure che l'anello fa da solo, nell'ordine in cui si nominano. */
+export const MEASURE_KEYS: readonly (keyof RingSettings)[] = ['hrIntervalMin', 'stress', 'spo2', 'hrv', 'temperature'];
+
+/** Il nome di una misura, per dire quali l'anello aveva diverse da quelle scelte (docs/adr/0049). */
+export function measureName(key: keyof RingSettings): string {
+  return t(`ring.measure.${key}`);
+}
 
 /**
  * Le misure che l'anello ha diverse da quelle scelte (docs/adr/0049), per chiave. Una misura che l'anello non ha detto
@@ -65,7 +65,7 @@ export function measureMismatches(
   applied: RingSettings | null,
 ): (keyof RingSettings)[] {
   const written = sameRingSettings(applied, wanted);
-  return (Object.keys(MEASURE_NAMES) as (keyof RingSettings)[]).filter((key) =>
+  return MEASURE_KEYS.filter((key) =>
     onRing[key] === null ? !written : onRing[key] !== wanted[key],
   );
 }
@@ -159,6 +159,19 @@ export function enqueue(
     .filter((b) => b.samples.length > 0 || b.sessions.length > 0);
   const batches = appendBatches(waiting, tzOffsetMin, samples, sessions).slice(-MAX_BATCHES);
   return { ...queue, batches, cursors, nights: kept };
+}
+
+/**
+ * Mette in coda misure fatte a comando (docs/adr/0053) senza toccare le posizioni dello storico: una misura delle 3 non
+ * deve far scartare gli slot dalla mezzanotte alle 3 che l'anello darà alla lettura dopo. Niente doppioni.
+ */
+export function enqueueMeasured(queue: RingQueue, samples: readonly SamplePayload[], tzOffsetMin: number): RingQueue {
+  const seen = new Set(queue.batches.flatMap((b) => b.samples.map(sampleKey)));
+  const fresh = samples.filter((s) => !seen.has(sampleKey(s)));
+  if (fresh.length === 0) {
+    return queue;
+  }
+  return { ...queue, batches: appendBatches(queue.batches, tzOffsetMin, fresh, []).slice(-MAX_BATCHES) };
 }
 
 /** Tiene solo le notti delle ultime due settimane, dalla più recente: l'anello non ridà quelle più vecchie. */

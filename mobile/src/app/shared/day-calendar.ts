@@ -1,3 +1,4 @@
+import { dateFormat } from '../i18n/i18n';
 /**
  * Il calendario dei giorni passati (docs/adr/0032): mesi e settimane da lunedì, sui giorni `AAAA-MM-GG` del calendario,
  * senza fuso (a mezzogiorno UTC il giorno non cambia mai).
@@ -34,21 +35,21 @@ export function monthWeeks(month: string): (string | null)[][] {
   return weeks;
 }
 
-const MONTH_TITLE = new Intl.DateTimeFormat('it-IT', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-const DATE = new Intl.DateTimeFormat('it-IT', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
-const DATE_YEAR = new Intl.DateTimeFormat('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const MONTH_TITLE: Intl.DateTimeFormatOptions = { month: 'long', year: 'numeric', timeZone: 'UTC' };
+const DATE: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' };
+const DATE_YEAR: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' };
 const ROME_YEAR = new Intl.DateTimeFormat('en-CA', { year: 'numeric', timeZone: 'Europe/Rome' });
 
 /** «Novembre 2026». */
 export function monthTitle(month: string): string {
-  const text = MONTH_TITLE.format(new Date(`${month}-15T12:00:00Z`));
+  const text = dateFormat(MONTH_TITLE).format(new Date(`${month}-15T12:00:00Z`));
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** «martedì 17 novembre», con l'anno quando non è quello di `now` (ora di Roma). */
 export function dateText(day: string, now: Date): string {
   const date = new Date(`${day}T12:00:00Z`);
-  return day.slice(0, 4) === ROME_YEAR.format(now) ? DATE.format(date) : DATE_YEAR.format(date);
+  return day.slice(0, 4) === ROME_YEAR.format(now) ? dateFormat(DATE).format(date) : dateFormat(DATE_YEAR).format(date);
 }
 
 /** Il numero del giorno, `17`. */

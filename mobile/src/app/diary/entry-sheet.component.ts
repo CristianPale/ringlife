@@ -1,5 +1,6 @@
-import { Component, input, output, viewChild } from '@angular/core';
+import { Component, computed, input, output, viewChild } from '@angular/core';
 import { ChipOption } from '../shared/chip-group.component';
+import { t } from '../i18n/i18n';
 import { WhenFieldComponent } from './when-field.component';
 
 export interface EntryChoice {
@@ -7,7 +8,10 @@ export interface EntryChoice {
   at: Date;
 }
 
-/** Sheet di Caffeina e Alcol: un tocco sulla bevanda registra una porzione, adesso o all'ora scelta. */
+/**
+ * Sheet di Caffeina, Alcol ed Energia: un tocco su una scelta registra la voce, adesso o all'ora scelta. Il suggerimento
+ * sotto le scelte cambia con la voce.
+ */
 @Component({
   selector: 'app-entry-sheet',
   imports: [WhenFieldComponent],
@@ -25,9 +29,9 @@ export interface EntryChoice {
         </div>
       </div>
 
-      <p class="hint">Un tocco registra una porzione. Se ne hai prese due, registrale una dopo l'altra.</p>
+      <p class="hint">{{ hintText() }}</p>
 
-      <button type="button" class="cancel" (click)="cancelled.emit()">Annulla</button>
+      <button type="button" class="cancel" (click)="cancelled.emit()">{{ t('diary.cancel') }}</button>
     </section>
   `,
 })
@@ -35,9 +39,14 @@ export class EntrySheetComponent {
   readonly title = input.required<string>();
   readonly question = input.required<string>();
   readonly options = input.required<readonly ChipOption[]>();
+  /** Il suggerimento sotto le scelte. Senza: «Un tocco registra una porzione…», nella lingua di adesso. */
+  readonly hint = input<string | null>(null);
 
   readonly chosen = output<EntryChoice>();
   readonly cancelled = output<void>();
+
+  protected readonly t = t;
+  protected readonly hintText = computed(() => this.hint() ?? t('diary.entry.hint'));
 
   private readonly when = viewChild.required<WhenFieldComponent>('when');
 

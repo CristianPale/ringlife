@@ -1,3 +1,4 @@
+import { formatDecimal, t, tp } from '../i18n/i18n';
 import { Direction, USUAL_BAND, standingOf } from './livella';
 
 export interface Wording {
@@ -17,7 +18,7 @@ export interface MeasureWords {
  */
 export function measureWords(deviation: number | null, direction: Direction, descriptor: string, wording: Wording): MeasureWords {
   if (deviation === null) {
-    return { sub: 'In calibrazione', tone: null };
+    return { sub: t('livella.calibrating'), tone: null };
   }
   if (Math.abs(deviation) <= USUAL_BAND) {
     return { sub: descriptor, tone: null };
@@ -30,13 +31,13 @@ export function measureWords(deviation: number | null, direction: Direction, des
 export function durationReading(minutes: number): { value: string; unit: string } {
   const total = Math.max(0, Math.round(minutes));
   if (total < 60) {
-    return { value: String(total), unit: total === 1 ? 'minuto' : 'minuti' };
+    return { value: String(total), unit: tp('livella.unit.minute', total) };
   }
-  return { value: `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`, unit: 'ore' };
+  return { value: `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`, unit: t('livella.unit.hours') };
 }
 
-/** Scostamento in gradi con la virgola e il segno: «+0,2», «−0,4». */
+/** Scostamento in gradi con il separatore della lingua e il segno: «+0,2», «−0,4» (in inglese «+0.2»). */
 export function signedDegrees(value: number): string {
-  const abs = Math.abs(value).toFixed(1).replace('.', ',');
+  const abs = formatDecimal(Math.abs(value));
   return value > 0 ? `+${abs}` : value < 0 ? `−${abs}` : abs;
 }

@@ -15,6 +15,8 @@ import java.util.Set;
 
 import org.springframework.stereotype.Component;
 
+import com.ringlife.backend.i18n.Texts;
+
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
@@ -27,7 +29,8 @@ import tools.jackson.databind.ObjectMapper;
 class ApnsSender implements PushSender {
 
     static final String FALLBACK_TITLE = "RingLife";
-    static final String FALLBACK_BODY = "Avviso di RingLife";
+    /** The Italian fallback text; the one sent is the message's, in the device's language (ADR 0054). */
+    static final String FALLBACK_BODY = Texts.IT.get("push.fallback");
     static final String THREAD = "alerts";
     /** Apple keeps trying to deliver for a day, then drops the push: the alert is in the app's list anyway. */
     static final Duration EXPIRATION = Duration.ofDays(1);
@@ -104,7 +107,7 @@ class ApnsSender implements PushSender {
 
         Map<String, Object> alert = new LinkedHashMap<>();
         alert.put("title", FALLBACK_TITLE);
-        alert.put("body", FALLBACK_BODY);
+        alert.put("body", message.fallback());
         Map<String, Object> aps = new LinkedHashMap<>();
         aps.put("alert", alert);
         aps.put("mutable-content", 1);

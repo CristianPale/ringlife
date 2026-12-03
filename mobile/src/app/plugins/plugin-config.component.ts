@@ -1,8 +1,9 @@
-import { Component, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { SettingsService } from '../settings/settings.service';
 import { LINKED_PARAMS, followsSettings } from './linked-params';
 import { PluginField, PluginView } from './plugin.model';
 import { PluginsService } from './plugins.service';
+import { MessageKey, Params, t } from '../i18n/i18n';
 
 /**
  * I parametri di un plugin, disegnati dal suo manifest (docs/adr/0013): un campo per ogni parametro, con il suo
@@ -125,7 +126,7 @@ import { PluginsService } from './plugins.service';
   `,
   template: `
     <details>
-      <summary>Soglie e parametri</summary>
+      <summary>{{ t('plugins.config.summary') }}</summary>
       <ul class="fields">
         @for (field of plugin().manifest.config; track field.key) {
           <li class="field">
@@ -141,8 +142,8 @@ import { PluginsService } from './plugins.service';
               <span class="label">{{ field.label }}</span>
               <span class="value">{{ shown(field) }}</span>
               <span class="source">
-                <span>Da {{ source(field) }}</span>
-                <button type="button" class="link" (click)="override(field, true)">Cambia solo qui</button>
+                <span>{{ t('plugins.config.from', { source: source(field) }) }}</span>
+                <button type="button" class="link" (click)="override(field, true)">{{ t('plugins.config.overrideHere') }}</button>
               </span>
             } @else {
               <label class="label" [attr.for]="inputId(field)">{{ field.label }}</label>
@@ -157,19 +158,19 @@ import { PluginsService } from './plugins.service';
               />
               @if (linked(field)) {
                 <span class="source">
-                  <span>Scelto solo per questo plugin</span>
-                  <button type="button" class="link" (click)="override(field, false)">Usa quello di {{ source(field) }}</button>
+                  <span>{{ t('plugins.config.overridden') }}</span>
+                  <button type="button" class="link" (click)="override(field, false)">{{ t('plugins.config.useLinked', { source: source(field) }) }}</button>
                 </span>
               }
             }
           </li>
         }
       </ul>
-      @if (error(); as message) {
+      @if (errorText(); as message) {
         <p class="error" role="alert">{{ message }}</p>
       }
-      <p class="hint">Sono soglie iniziali, non evidenze: cambiale se dopo qualche settimana non ti convincono.</p>
-      <button type="button" class="link reset" (click)="reset()">Ripristina i predefiniti</button>
+      <p class="hint">{{ t('plugins.config.hint') }}</p>
+      <button type="button" class="link reset" (click)="reset()">{{ t('plugins.config.reset') }}</button>
     </details>
   `,
 })
@@ -177,7 +178,13 @@ export class PluginConfigComponent {
   readonly plugin = input.required<PluginView>();
   private readonly plugins = inject(PluginsService);
   private readonly settings = inject(SettingsService);
-  protected readonly error = signal<string | null>(null);
+  /** The last error as a key, so the text follows the language (docs/adr/0054). */
+  protected readonly error = signal<{ key: MessageKey; params?: Params } | null>(null);
+  protected readonly errorText = computed(() => {
+    const error = this.error();
+    return error ? t(error.key, error.params) : null;
+  });
+  protected readonly t = t;
 
   protected inputId(field: PluginField): string {
     return `${this.plugin().manifest.id}-${field.key}`;
@@ -198,7 +205,7 @@ export class PluginConfigComponent {
   /** Il valore che il parametro collegato prende da Obiettivi, come si legge. */
   protected shown(field: PluginField): string {
     const value = LINKED_PARAMS[field.key].value(this.settings.settings());
-    return field.key === 'sleepGoalHours' ? `${value} ore` : String(value);
+    return field.key === 'sleepGoalHours' ? t('plugins.config.hours', { value }) : String(value);
   }
 
   protected value(field: PluginField): number | boolean | string {
@@ -216,8 +223,8 @@ export class PluginConfigComponent {
     if (parsed === null) {
       this.error.set(
         field.type === 'INT'
-          ? `Il valore deve essere un numero intero tra ${field.min} e ${field.max}.`
-          : 'Valore non valido.',
+          ? { key: 'plugins.config.errorInt', params: { min: String(field.min), max: String(field.max) } }
+          : { key: 'plugins.config.errorInvalid' },
       );
       // Il campo torna a quello che vale davvero.
       this.restore(field, input);
@@ -245,7 +252,7 @@ export class PluginConfigComponent {
     if (ok) {
       this.error.set(null);
     } else {
-      this.error.set('Non salvato: il server non risponde o ha rifiutato il valore.');
+      this.error.set({ key: 'plugins.config.errorSave' });
       revert();
     }
   }

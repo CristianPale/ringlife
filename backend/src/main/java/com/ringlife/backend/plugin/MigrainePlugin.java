@@ -18,6 +18,8 @@ import org.springframework.stereotype.Component;
 import com.ringlife.backend.compute.Features;
 import com.ringlife.backend.compute.History.DayResults;
 import com.ringlife.backend.diary.DiaryLog;
+import com.ringlife.backend.i18n.Language;
+import com.ringlife.backend.i18n.Texts;
 import com.ringlife.backend.plugin.PluginManifest.EntityDef;
 import com.ringlife.backend.plugin.PluginManifest.Field;
 
@@ -53,10 +55,13 @@ class MigrainePlugin implements Plugin {
 
     static final int MAX_RECURRENCES = 3;
 
-    /** Headline when too few conditions can be evaluated for a score. */
-    static final String NO_ESTIMATE = "Dati insufficienti";
+    /** Headline when too few conditions can be evaluated for a score (Italian; the key is `migraine.noEstimate`). */
+    static final String NO_ESTIMATE = Texts.IT.get("migraine.noEstimate");
 
-    /** Una condizione del modello: peso fisso, valutata (ha i dati) e scattata. */
+    /** The Home Assistant entity's name: Italian in every language, a contract with the home project. */
+    static final String ENTITY_NAME = "Rischio emicrania";
+
+    /** Una condizione del modello: peso fisso, valutata (ha i dati) e scattata. `label` is in the context's language. */
     record Condition(String id, String label, int points, boolean evaluated, boolean triggered) {}
 
     /** Il rischio di un giorno e come ci si e' arrivati. */
@@ -70,26 +75,26 @@ class MigrainePlugin implements Plugin {
         }
     }
 
-    private final PluginManifest manifest = new PluginManifest(
+    private final Map<Language, PluginManifest> manifests = PluginManifest.byLanguage(t -> new PluginManifest(
             ID,
-            "Emicrania",
-            "Stima del rischio di cefalea di oggi da sonno, battito, variabilità cardiaca, stress, diario e pressione atmosferica. Soglie iniziali, non evidenze.",
+            t.get("migraine.name"),
+            t.get("migraine.description"),
             "3",
-            List.of("Indici giornalieri", "Diario (caffeina, alcol, cefalee)", "Pressione atmosferica (meteo di Home Assistant, facoltativa)"),
+            List.of(t.get("requires.dailyScores"), t.get("migraine.requires.diary"), t.get("migraine.requires.pressure")),
             List.of(
-                    Field.integer("sleepHours", "Sonno corto: ore dormite sotto", 6, 3, 9),
-                    Field.integer("hrvDrop", "Variabilità cardiaca: scostamenti sotto la tua media", 1, 1, 3),
-                    Field.integer("hrRise", "Battito a riposo: scostamenti sopra la tua media", 1, 1, 3),
-                    Field.integer("debtHours", "Debito di sonno: ore", 4, 1, 12),
-                    Field.integer("regularityBelow", "Regolarità del sonno: indice sotto", 60, 20, 90),
-                    Field.integer("tempDeviation", "Temperatura notturna: scostamenti dalla tua media", 2, 1, 3),
-                    Field.integer("stressPercent", "Stress di ieri: quota di tempo alto, percento", 40, 20, 80),
-                    Field.integer("caffeineCups", "Caffeina nelle ultime 24 ore: voci", 4, 2, 10),
-                    Field.integer("pressureDrop", "Pressione: calo nelle 24 ore, hPa", 6, 2, 15),
-                    Field.integer("mediumFrom", "Rischio medio da", 30, 10, 60),
-                    Field.integer("highFrom", "Rischio alto da", 60, 40, 90)),
-            List.of(new EntityDef(ENTITY, "Rischio emicrania", "mdi:head-alert", List.of("low", "medium", "high"))),
-            PluginManifest.DAILY);
+                    Field.integer("sleepHours", t.get("migraine.field.sleepHours"), 6, 3, 9),
+                    Field.integer("hrvDrop", t.get("migraine.field.hrvDrop"), 1, 1, 3),
+                    Field.integer("hrRise", t.get("migraine.field.hrRise"), 1, 1, 3),
+                    Field.integer("debtHours", t.get("migraine.field.debtHours"), 4, 1, 12),
+                    Field.integer("regularityBelow", t.get("migraine.field.regularityBelow"), 60, 20, 90),
+                    Field.integer("tempDeviation", t.get("migraine.field.tempDeviation"), 2, 1, 3),
+                    Field.integer("stressPercent", t.get("migraine.field.stressPercent"), 40, 20, 80),
+                    Field.integer("caffeineCups", t.get("migraine.field.caffeineCups"), 4, 2, 10),
+                    Field.integer("pressureDrop", t.get("migraine.field.pressureDrop"), 6, 2, 15),
+                    Field.integer("mediumFrom", t.get("migraine.field.mediumFrom"), 30, 10, 60),
+                    Field.integer("highFrom", t.get("migraine.field.highFrom"), 60, 40, 90)),
+            List.of(new EntityDef(ENTITY, ENTITY_NAME, "mdi:head-alert", List.of("low", "medium", "high"))),
+            PluginManifest.DAILY));
 
     @Override
     public String id() {
@@ -97,12 +102,13 @@ class MigrainePlugin implements Plugin {
     }
 
     @Override
-    public PluginManifest manifest() {
-        return manifest;
+    public PluginManifest manifest(Language language) {
+        return manifests.get(language);
     }
 
     @Override
     public PluginResult evaluate(PluginContext context, LocalDate day) {
+        Texts t = context.texts();
         Risk today = risk(context, day, context.now());
         Optional<Risk> yesterday = Optional.of(risk(context, day.minusDays(1), day.atStartOfDay(context.zone()).toInstant()))
                 .filter(r -> r.evaluated() >= MIN_EVALUATED);
@@ -110,15 +116,14 @@ class MigrainePlugin implements Plugin {
         if (today.evaluated() < MIN_EVALUATED) {
             List<Card> cards = List.of(
                     new Card.Text(
-                            "Rischio emicrania",
-                            "Non ci sono ancora abbastanza dati per una stima: servono almeno " + MIN_EVALUATED
-                                    + " segnali tra sonno, battito, variabilità cardiaca, stress, diario e pressione. Valutati oggi: "
-                                    + today.evaluated() + " su " + today.conditions().size() + "."));
+                            t.get("migraine.risk"),
+                            t.get("migraine.thin", MIN_EVALUATED, today.evaluated(), today.conditions().size())));
             List<Card> thin = new ArrayList<>(cards);
             thin.addAll(report(context, day));
-            thin.add(new Card.Action("Registra una cefalea", "log-headache"));
+            thin.add(new Card.Action(t.get("migraine.logHeadache"), "log-headache"));
             return new PluginResult(
-                    thin, List.of(), List.of(new PluginResult.EntityState(ENTITY, null, Map.of())), PluginResult.Headline.of(NO_ESTIMATE));
+                    thin, List.of(), List.of(new PluginResult.EntityState(ENTITY, null, Map.of())),
+                    PluginResult.Headline.of(t.get("migraine.noEstimate")));
         }
 
         int medium = context.intConfig("mediumFrom");
@@ -128,31 +133,29 @@ class MigrainePlugin implements Plugin {
 
         List<Card> cards = new ArrayList<>();
         cards.add(new Card.Score(
-                "Rischio emicrania",
+                t.get("migraine.risk"),
                 today.score(),
                 zone(level),
-                "Valutate " + today.evaluated() + " condizioni su " + today.conditions().size()
-                        + ". Una stima da regole con soglie iniziali, non una diagnosi."
-                        + (today.pressureEvaluated()
-                                ? ""
-                                : " La pressione atmosferica non è ancora disponibile: serve l'entità meteo di Home Assistant e almeno un giorno di letture.")));
+                t.get("migraine.score.caption", today.evaluated(), today.conditions().size())
+                        + (today.pressureEvaluated() ? "" : " " + t.get("migraine.score.noPressure"))));
         if (!contributors.isEmpty()) {
             cards.add(new Card.ListCard(
-                    "Cosa pesa",
+                    t.get("migraine.weighs"),
                     contributors.stream().map(c -> new Card.Row(c.label(), "+" + c.points())).toList()));
         }
-        yesterday.ifPresent(before -> cards.add(new Card.Text(null, comparison(today.score(), before.score()))));
+        yesterday.ifPresent(before -> cards.add(new Card.Text(null, comparison(today.score(), before.score(), t))));
         cards.addAll(report(context, day));
-        cards.add(new Card.Action("Registra una cefalea", "log-headache"));
+        cards.add(new Card.Action(t.get("migraine.logHeadache"), "log-headache"));
 
         List<PluginResult.Insight> insights = new ArrayList<>();
         if ("high".equals(level)) {
             insights.add(new PluginResult.Insight(
                     "attenzione",
-                    "Rischio emicrania alto",
+                    t.get("migraine.high.title"),
                     contributors.isEmpty()
-                            ? "Il rischio di oggi è alto."
-                            : "Pesano: " + String.join(", ", contributors.stream().map(c -> c.label().toLowerCase(Locale.ROOT)).toList()) + "."));
+                            ? t.get("migraine.high.body")
+                            : t.get("migraine.high.weighs",
+                                    String.join(", ", contributors.stream().map(c -> c.label().toLowerCase(t.locale())).toList()))));
         }
 
         List<Map<String, Object>> contributorAttributes = contributors.stream()
@@ -162,8 +165,8 @@ class MigrainePlugin implements Plugin {
         attributes.put("score", today.score());
         attributes.put("evaluated", today.evaluated());
         attributes.put("contributors", contributorAttributes);
-        return new PluginResult(cards, insights, List.of(new PluginResult.EntityState(ENTITY, level, attributes)), headline(level))
-                .withAlerts("high".equals(level) ? List.of(alert(today.score(), contributors)) : List.of());
+        return new PluginResult(cards, insights, List.of(new PluginResult.EntityState(ENTITY, level, attributes)), headline(level, t))
+                .withAlerts("high".equals(level) ? List.of(alert(today.score(), contributors, t)) : List.of());
     }
 
     /**
@@ -171,32 +174,41 @@ class MigrainePlugin implements Plugin {
      * suggestion. Same values as the cards, no new formula; never a diagnosis.
      */
     static PluginResult.Alert alert(int score, List<Condition> contributors) {
-        List<String> labels = contributors.stream().limit(3).map(c -> c.label().toLowerCase(Locale.ROOT)).toList();
-        String weighs = labels.isEmpty() ? "" : " Pesano " + joined(labels) + ".";
+        return alert(score, contributors, Texts.IT);
+    }
+
+    /** The same, in the language of `t`: the contributors' labels must be in that language too. */
+    static PluginResult.Alert alert(int score, List<Condition> contributors, Texts t) {
+        List<String> labels = contributors.stream().limit(3).map(c -> c.label().toLowerCase(t.locale())).toList();
+        String weighs = labels.isEmpty() ? "" : " " + t.get("migraine.alert.weighs", joined(labels, t));
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("score", score);
         values.put("contributors", contributors.stream().map(Condition::id).toList());
         return new PluginResult.Alert(
                 ALERT_RULE,
-                "Rischio emicrania alto oggi",
-                "Stima " + score + " su 100." + weighs + " Pause, acqua e pasti regolari possono aiutare.",
+                t.get("migraine.alert.title"),
+                t.get("migraine.alert.score", score) + weighs + " " + t.get("migraine.alert.advice"),
                 values);
     }
 
-    /** «a», «a e b», «a, b e c». */
-    private static String joined(List<String> items) {
+    /** «a», «a e b», «a, b e c» («a, b and c» in English). */
+    private static String joined(List<String> items, Texts t) {
         if (items.size() == 1) {
             return items.get(0);
         }
-        return String.join(", ", items.subList(0, items.size() - 1)) + " e " + items.get(items.size() - 1);
+        return t.get("list.and", String.join(", ", items.subList(0, items.size() - 1)), items.get(items.size() - 1));
     }
 
     /** "Rischio basso", "Rischio medio" or "Rischio alto"; medium and high ask for a look. */
     static PluginResult.Headline headline(String level) {
+        return headline(level, Texts.IT);
+    }
+
+    static PluginResult.Headline headline(String level, Texts t) {
         return switch (level) {
-            case "high" -> PluginResult.Headline.attention("Rischio alto");
-            case "medium" -> PluginResult.Headline.attention("Rischio medio");
-            default -> PluginResult.Headline.of("Rischio basso");
+            case "high" -> PluginResult.Headline.attention(t.get("migraine.headline.high"));
+            case "medium" -> PluginResult.Headline.attention(t.get("migraine.headline.medium"));
+            default -> PluginResult.Headline.of(t.get("migraine.headline.low"));
         };
     }
 
@@ -210,6 +222,7 @@ class MigrainePlugin implements Plugin {
      * lette (`preloadedDrinks`, da filtrare sulla finestra): serve a valutare molti giorni senza rileggere tutto.
      */
     private Risk risk(PluginContext context, LocalDate day, Instant until, List<DayResults> days, List<DiaryLog.Drink> preloadedDrinks) {
+        Texts t = context.texts();
         DayResults thisDay = days.stream().filter(d -> d.day().equals(day)).findFirst().orElse(null);
         DayResults before = days.stream().filter(d -> d.day().equals(day.minusDays(1))).findFirst().orElse(null);
 
@@ -230,44 +243,44 @@ class MigrainePlugin implements Plugin {
         List<Condition> conditions = new ArrayList<>();
         Double asleep = feature(thisDay, Features.ASLEEP_MIN);
         conditions.add(new Condition(
-                "short_sleep", "Sonno corto", 20, asleep != null, asleep != null && asleep < context.intConfig("sleepHours") * 60.0));
+                "short_sleep", t.get("migraine.condition.short_sleep"), 20, asleep != null, asleep != null && asleep < context.intConfig("sleepHours") * 60.0));
 
         Double hrv = deviation(thisDay, Features.HRV_NIGHT);
         conditions.add(new Condition(
-                "low_hrv", "Variabilità cardiaca bassa", 20, hrv != null, hrv != null && hrv <= -context.intConfig("hrvDrop")));
+                "low_hrv", t.get("migraine.condition.low_hrv"), 20, hrv != null, hrv != null && hrv <= -context.intConfig("hrvDrop")));
 
         Double rhr = deviation(thisDay, Features.RESTING_HR);
         conditions.add(new Condition(
-                "high_resting_hr", "Battito a riposo alto", 10, rhr != null, rhr != null && rhr >= context.intConfig("hrRise")));
+                "high_resting_hr", t.get("migraine.condition.high_resting_hr"), 10, rhr != null, rhr != null && rhr >= context.intConfig("hrRise")));
 
         Double debt = thisDay == null ? null : thisDay.metrics().get("sleep_debt");
         conditions.add(new Condition(
-                "sleep_debt", "Debito di sonno", 10, debt != null, debt != null && debt >= context.intConfig("debtHours")));
+                "sleep_debt", t.get("migraine.condition.sleep_debt"), 10, debt != null, debt != null && debt >= context.intConfig("debtHours")));
 
         Integer regularity = thisDay == null ? null : thisDay.scores().get("sleep_regularity");
         conditions.add(new Condition(
-                "irregular_sleep", "Sonno irregolare", 10, regularity != null,
+                "irregular_sleep", t.get("migraine.condition.irregular_sleep"), 10, regularity != null,
                 regularity != null && regularity < context.intConfig("regularityBelow")));
 
         Double temp = deviation(thisDay, Features.TEMP_NIGHT);
         conditions.add(new Condition(
-                "temperature", "Temperatura notturna fuori dalla tua media", 5, temp != null,
+                "temperature", t.get("migraine.condition.temperature"), 5, temp != null,
                 temp != null && Math.abs(temp) >= context.intConfig("tempDeviation")));
 
         Double stress = feature(before, Features.STRESS_HIGH_SHARE);
         conditions.add(new Condition(
-                "stress", "Stress alto ieri", 10, stress != null, stress != null && stress >= context.intConfig("stressPercent") / 100.0));
+                "stress", t.get("migraine.condition.stress"), 10, stress != null, stress != null && stress >= context.intConfig("stressPercent") / 100.0));
 
         long caffeine = drinks.stream().filter(d -> "caffeine".equals(d.kind())).count();
         conditions.add(new Condition(
-                "caffeine", "Molta caffeina", 10, logsDrinks, logsDrinks && caffeine >= context.intConfig("caffeineCups")));
+                "caffeine", t.get("migraine.condition.caffeine"), 10, logsDrinks, logsDrinks && caffeine >= context.intConfig("caffeineCups")));
 
         long alcohol = drinks.stream().filter(d -> "alcohol".equals(d.kind())).count();
-        conditions.add(new Condition("alcohol", "Alcol", 10, logsDrinks, logsDrinks && alcohol >= 1));
+        conditions.add(new Condition("alcohol", t.get("migraine.condition.alcohol"), 10, logsDrinks, logsDrinks && alcohol >= 1));
 
         java.util.OptionalDouble pressureChange = context.pressure().change24h(until);
         conditions.add(new Condition(
-                "pressure_drop", "Calo di pressione", 10, pressureChange.isPresent(),
+                "pressure_drop", t.get("migraine.condition.pressure_drop"), 10, pressureChange.isPresent(),
                 pressureChange.isPresent() && pressureChange.getAsDouble() <= -context.intConfig("pressureDrop")));
 
         int score = Math.min(100, conditions.stream().filter(Condition::triggered).mapToInt(Condition::points).sum());
@@ -277,39 +290,38 @@ class MigrainePlugin implements Plugin {
 
     /** Il riepilogo delle cefalee degli ultimi 30 giorni, con le ricorrenze se ci sono abbastanza episodi (ADR 0015). */
     List<Card> report(PluginContext context, LocalDate day) {
-        return cards(reportData(context, day, REPORT_DAYS));
+        return cards(reportData(context, day, REPORT_DAYS), context.texts());
     }
 
     /** Le card del riepilogo: stessi numeri del report al medico, che li prende da {@link #reportData}. */
-    private static List<Card> cards(MigraineReport.Data data) {
-        String title = "Cefalee, ultimi " + data.days() + " giorni";
+    private static List<Card> cards(MigraineReport.Data data, Texts t) {
+        String title = t.get("migraine.report.title", data.days());
         if (data.summary() == null) {
-            return List.of(new Card.Text(title, "Nessuna cefalea registrata negli ultimi " + data.days() + " giorni."));
+            return List.of(new Card.Text(title, t.get("migraine.report.none", data.days())));
         }
         MigraineReport.Summary summary = data.summary();
         List<Card.Row> rows = new ArrayList<>();
-        rows.add(new Card.Row("Cefalee", String.valueOf(summary.episodes())));
-        rows.add(new Card.Row("Giorni con cefalea", String.valueOf(summary.headacheDays())));
-        rows.add(new Card.Row("Intensità massima", summary.peakMax() + " su 10"));
-        rows.add(new Card.Row("Giorni con farmaci registrati", String.valueOf(summary.medicationDays())));
+        rows.add(new Card.Row(t.get("migraine.report.episodes"), String.valueOf(summary.episodes())));
+        rows.add(new Card.Row(t.get("migraine.report.days"), String.valueOf(summary.headacheDays())));
+        rows.add(new Card.Row(t.get("migraine.report.peak"), t.get("migraine.report.outOf10", summary.peakMax())));
+        rows.add(new Card.Row(t.get("migraine.report.medicationDays"), String.valueOf(summary.medicationDays())));
         if (summary.averageDurationMin() != null) {
             long average = summary.averageDurationMin();
-            rows.add(new Card.Row("Durata media", (average / 60) + " h " + String.format(Locale.ROOT, "%02d", average % 60) + " min"));
+            rows.add(new Card.Row(
+                    t.get("migraine.report.duration"), (average / 60) + " h " + String.format(Locale.ROOT, "%02d", average % 60) + " min"));
         }
         List<Card> cards = new ArrayList<>();
         cards.add(new Card.ListCard(title, rows));
 
         if (summary.episodes() < MIN_EPISODES) {
-            cards.add(new Card.Text(null, "Con meno di " + MIN_EPISODES + " cefalee non si cercano ricorrenze: ne servono di più."));
+            cards.add(new Card.Text(null, t.get("migraine.report.fewEpisodes", MIN_EPISODES)));
             return cards;
         }
         if (!data.recurrences().isEmpty()) {
             cards.add(new Card.ListCard(
-                    "Cosa ricorre nei giorni con cefalea",
-                    data.recurrences().stream().map(r -> new Card.Row(r.label(), r.describe())).toList()));
-            cards.add(new Card.Text(
-                    null,
-                    "Sono coincidenze osservate nei tuoi dati, non una prova che la causa sia questa. Il confronto è tra i giorni con cefalea e gli altri."));
+                    t.get("migraine.report.recurrences"),
+                    data.recurrences().stream().map(r -> new Card.Row(r.label(), r.describe(t))).toList()));
+            cards.add(new Card.Text(null, t.get("migraine.report.caution")));
         }
         return cards;
     }
@@ -440,11 +452,11 @@ class MigrainePlugin implements Plugin {
         };
     }
 
-    private static String comparison(int today, int yesterday) {
+    private static String comparison(int today, int yesterday, Texts t) {
         int change = today - yesterday;
         if (change == 0) {
-            return "Come ieri (" + yesterday + ").";
+            return t.get("migraine.compare.same", yesterday);
         }
-        return "Ieri era " + yesterday + ": oggi " + (change > 0 ? "più alto" : "più basso") + " di " + Math.abs(change) + " punti.";
+        return t.get(change > 0 ? "migraine.compare.higher" : "migraine.compare.lower", yesterday, Math.abs(change));
     }
 }

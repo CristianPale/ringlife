@@ -1,0 +1,2 @@
+/* Shortcut phrases (RingLifeShortcuts), in English (docs/adr/0054). */
+"Leggi l'anello con ${applicationName}" = "Read the ring with ${applicationName}";

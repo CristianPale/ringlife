@@ -18,27 +18,26 @@ import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 
+import com.ringlife.backend.i18n.Texts;
+
 /**
  * Il PDF del report per il medico (ADR 0019): solo testo e una tabella, con i font standard. Nessun nome, nessuna data di
  * nascita, nessuna nota libera: i dati sono quelli di {@link MigraineReport.Data}.
+ *
+ * <p>Written in the language of the request that asks for it (ADR 0054); dates as dd/MM/yyyy in both languages.
  */
 final class MigrainePdf {
 
-    static final String DISCLAIMER = "Documento generato da RingLife dai dati registrati dall'utente. Non è un documento medico.";
-    static final String FOOTER = "I valori sono quelli scritti dall'utente. L'anello e le regole di rischio non fanno diagnosi. "
-            + "Questo documento non contiene consigli su farmaci o terapie.";
-    static final String RECURRENCE_CAUTION =
-            "Sono coincidenze osservate nei dati registrati, non una prova che la causa sia questa. Il confronto è tra i giorni con cefalea e gli altri.";
+    static final String DISCLAIMER = Texts.IT.get("pdf.disclaimer");
+    static final String FOOTER = Texts.IT.get("pdf.footer");
+    static final String RECURRENCE_CAUTION = Texts.IT.get("pdf.recurrence.caution");
 
     private static final float MARGIN = 40;
     private static final float WIDTH = PDRectangle.A4.getWidth() - 2 * MARGIN;
     private static final float LEADING = 1.35f;
     /** Colonne della tabella degli episodi: inizio, durata, picco, sintomi, lato, farmaci, cause. Somma = larghezza utile. */
     private static final float[] COLUMNS = {72, 52, 34, 108, 66, 84, 99};
-    private static final String[] HEAD = {"Inizio", "Durata", "Picco", "Sintomi", "Lato", "Farmaci", "Cause"};
-
-    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.ITALY);
-    private static final DateTimeFormatter START = DateTimeFormatter.ofPattern("dd/MM HH:mm", Locale.ITALY);
+    private static final String[] HEAD = {"start", "duration", "peak", "symptoms", "side", "medication", "causes"};
 
     private final PDFont regular = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
     private final PDFont bold = new PDType1Font(Standard14Fonts.FontName.HELVETICA_BOLD);
@@ -47,33 +46,44 @@ final class MigrainePdf {
     private PDPageContentStream stream;
     private float y;
     private int pages;
+    private Texts t = Texts.IT;
+    private DateTimeFormatter day;
+    private DateTimeFormatter start;
 
+    /** In Italian. */
     byte[] render(MigraineReport.Data data, Instant generatedAt, ZoneId zone) {
+        return render(data, generatedAt, zone, Texts.IT);
+    }
+
+    byte[] render(MigraineReport.Data data, Instant generatedAt, ZoneId zone, Texts texts) {
+        t = texts;
+        day = DateTimeFormatter.ofPattern("dd/MM/yyyy", t.locale());
+        start = DateTimeFormatter.ofPattern("dd/MM HH:mm", t.locale());
         try (PDDocument doc = new PDDocument()) {
             document = doc;
-            doc.getDocumentInformation().setTitle("Report delle cefalee");
+            doc.getDocumentInformation().setTitle(t.get("pdf.title"));
             doc.getDocumentInformation().setCreator("RingLife");
             newPage();
 
-            text("Report delle cefalee", bold, 20);
+            text(t.get("pdf.title"), bold, 20);
             gap(4);
-            text("Periodo: " + DAY.format(data.from()) + " - " + DAY.format(data.to()) + " (" + data.days() + " giorni)", regular, 10);
-            text("Generato il " + DAY.format(generatedAt.atZone(zone)), regular, 10);
+            text(t.get("pdf.period", day.format(data.from()), day.format(data.to()), data.days()), regular, 10);
+            text(t.get("pdf.generated", day.format(generatedAt.atZone(zone))), regular, 10);
             gap(4);
-            text(DISCLAIMER, regular, 9);
+            text(t.get("pdf.disclaimer"), regular, 9);
             gap(14);
 
-            text("Riepilogo", bold, 13);
+            text(t.get("pdf.summary"), bold, 13);
             gap(2);
             summary(data);
             gap(14);
 
             if (data.summary() != null) {
-                text("Episodi", bold, 13);
+                text(t.get("pdf.episodes"), bold, 13);
                 gap(4);
                 table(data, zone);
                 gap(14);
-                text("Cosa ricorre nei giorni con cefalea", bold, 13);
+                text(t.get("migraine.report.recurrences"), bold, 13);
                 gap(2);
                 recurrences(data);
             }
@@ -91,39 +101,44 @@ final class MigrainePdf {
     private void summary(MigraineReport.Data data) throws IOException {
         MigraineReport.Summary s = data.summary();
         if (s == null) {
-            text("Nessuna cefalea registrata nel periodo.", regular, 10);
+            text(t.get("pdf.none"), regular, 10);
             return;
         }
-        text("Cefalee: " + s.episodes() + " (" + s.headacheDays() + " " + (s.headacheDays() == 1 ? "giorno" : "giorni") + " con cefalea).", regular, 10);
-        text("Intensità: massima " + s.peakMax() + " su 10, picco medio " + String.format(Locale.ITALY, "%.1f", s.peakAverage()) + " su 10.", regular, 10);
+        text(t.get(s.headacheDays() == 1 ? "pdf.episodes.one" : "pdf.episodes.other", s.episodes(), s.headacheDays()), regular, 10);
+        text(t.get("pdf.intensity", s.peakMax(), t.fixed(s.peakAverage(), 1)), regular, 10);
         text(
                 s.averageDurationMin() == null
-                        ? "Durata media: non calcolabile, nessun episodio chiuso."
-                        : "Durata media degli episodi chiusi: " + duration(s.averageDurationMin()) + ".",
+                        ? t.get("pdf.duration.none")
+                        : t.get("pdf.duration", duration(s.averageDurationMin())),
                 regular,
                 10);
-        text("Farmaci registrati: " + s.medicationIntakes() + " " + (s.medicationIntakes() == 1 ? "assunzione" : "assunzioni")
-                + " in " + s.medicationDays() + " " + (s.medicationDays() == 1 ? "giorno" : "giorni") + ".", regular, 10);
+        text(t.get("pdf.medication",
+                t.get(s.medicationIntakes() == 1 ? "pdf.intakes.one" : "pdf.intakes.other", s.medicationIntakes()),
+                t.get(s.medicationDays() == 1 ? "pdf.days.one" : "pdf.days.other", s.medicationDays())), regular, 10);
     }
 
     private void table(MigraineReport.Data data, ZoneId zone) throws IOException {
-        row(HEAD, bold, true);
+        String[] head = new String[HEAD.length];
+        for (int i = 0; i < HEAD.length; i++) {
+            head[i] = t.get("pdf.column." + HEAD[i]);
+        }
+        row(head, bold, true);
         List<MigraineReport.EpisodeRow> episodes = new ArrayList<>(data.episodes());
         episodes.sort(Comparator.comparingLong(MigraineReport.EpisodeRow::start).reversed());
         for (MigraineReport.EpisodeRow e : episodes) {
-            String durationText = e.end() == null ? "in corso" : duration((e.end() - e.start()) / 60_000);
+            String durationText = e.end() == null ? t.get("pdf.ongoing") : duration((e.end() - e.start()) / 60_000);
             String medication = e.medicationCount() == 0
-                    ? "nessuno"
-                    : e.medicationCount() + (e.medicationHelp() == null ? "" : " (" + MigraineReport.help(e.medicationHelp()) + ")");
+                    ? t.get("pdf.noMedication")
+                    : e.medicationCount() + (e.medicationHelp() == null ? "" : " (" + MigraineReport.help(e.medicationHelp(), t) + ")");
             row(
                     new String[] {
-                        START.format(Instant.ofEpochMilli(e.start()).atZone(zone)),
+                        start.format(Instant.ofEpochMilli(e.start()).atZone(zone)),
                         durationText,
                         e.peak() + "/10",
-                        join(e.symptoms().stream().map(MigraineReport::symptom).toList()),
-                        e.location() == null ? "-" : MigraineReport.location(e.location()),
+                        join(e.symptoms().stream().map(code -> MigraineReport.symptom(code, t)).toList()),
+                        e.location() == null ? "-" : MigraineReport.location(e.location(), t),
                         medication,
-                        join(e.causes().stream().map(MigraineReport::cause).toList())
+                        join(e.causes().stream().map(code -> MigraineReport.cause(code, t)).toList())
                     },
                     regular,
                     false);
@@ -132,18 +147,18 @@ final class MigrainePdf {
 
     private void recurrences(MigraineReport.Data data) throws IOException {
         if (data.summary().episodes() < 5) {
-            text("Con meno di 5 cefalee non si cercano ricorrenze: ne servono di più.", regular, 10);
+            text(t.get("migraine.report.fewEpisodes", 5), regular, 10);
             return;
         }
         if (data.recurrences().isEmpty()) {
-            text("Nessuna condizione ricorre nei giorni con cefalea in modo evidente.", regular, 10);
+            text(t.get("pdf.recurrence.none"), regular, 10);
         } else {
             for (MigraineReport.Recurrence r : data.recurrences()) {
-                text(r.label() + ": " + r.describe() + " (giorni con cefalea contro gli altri giorni).", regular, 10);
+                text(t.get("pdf.recurrence", r.label(), r.describe(t)), regular, 10);
             }
         }
         gap(4);
-        text(RECURRENCE_CAUTION, regular, 9);
+        text(t.get("pdf.recurrence.caution"), regular, 9);
     }
 
     private static String join(List<String> items) {
@@ -233,7 +248,7 @@ final class MigrainePdf {
         for (int i = 0; i < total; i++) {
             try (PDPageContentStream s = new PDPageContentStream(document, document.getPage(i), PDPageContentStream.AppendMode.APPEND, true)) {
                 float footerY = MARGIN - 6 + 24;
-                for (String line : wrap(FOOTER, regular, 7.5f, WIDTH - 60)) {
+                for (String line : wrap(t.get("pdf.footer"), regular, 7.5f, WIDTH - 60)) {
                     s.beginText();
                     s.setFont(regular, 7.5f);
                     s.newLineAtOffset(MARGIN, footerY);
@@ -241,7 +256,7 @@ final class MigrainePdf {
                     s.endText();
                     footerY -= 9;
                 }
-                String page = "Pagina " + (i + 1) + " di " + total;
+                String page = t.get("pdf.page", i + 1, total);
                 s.beginText();
                 s.setFont(regular, 7.5f);
                 s.newLineAtOffset(MARGIN + WIDTH - regular.getStringWidth(page) / 1000 * 7.5f, MARGIN - 6 + 24);

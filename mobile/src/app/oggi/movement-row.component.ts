@@ -1,5 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import { formatThousands } from '../shared/format';
+import { t } from '../i18n/i18n';
 import { MovementRowData } from './oggi.model';
 
 const BAR_WIDTH = 120;
@@ -11,15 +12,15 @@ const BAR_WIDTH = 120;
   host: { 'data-domain': 'movimento' },
   template: `
     <span class="names">
-      <h3 class="name">Movimento</h3>
-      <span class="hint">In corso, su {{ goal() }}</span>
+      <h3 class="name">{{ t('oggi.name.movimento') }}</h3>
+      <span class="hint">{{ t('oggi.movement.progress', { goal: goal() }) }}</span>
     </span>
     <svg
       [attr.width]="width"
       height="16"
       [attr.viewBox]="'0 0 ' + width + ' 16'"
       role="progressbar"
-      aria-label="Passi verso l'obiettivo"
+      [attr.aria-label]="t('oggi.movement.bar')"
       aria-valuemin="0"
       [attr.aria-valuemax]="row().goal"
       [attr.aria-valuenow]="row().steps"
@@ -30,11 +31,12 @@ const BAR_WIDTH = 120;
     </svg>
     <span class="reading">
       <span class="number">{{ steps() }}</span>
-      <span class="unit">passi</span>
+      <span class="unit">{{ t('oggi.movement.steps') }}</span>
     </span>
   `,
 })
 export class MovementRowComponent {
+  protected readonly t = t;
   readonly row = input.required<MovementRowData>();
   protected readonly width = BAR_WIDTH;
 

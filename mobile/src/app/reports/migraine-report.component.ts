@@ -5,8 +5,12 @@ import { CredentialsService } from '../api/credentials.service';
 import { ChipGroupComponent, ChipOption } from '../shared/chip-group.component';
 import { MigraineReportService } from './migraine-report.service';
 import { previewLines } from './report-preview';
+import { t } from '../i18n/i18n';
 
-const OPTIONS: readonly ChipOption[] = REPORT_PERIODS.map((days) => ({ code: String(days), label: `${days} giorni` }));
+/** I periodi tra cui scegliere, con le etichette nella lingua di adesso. */
+function periodOptions(): ChipOption[] {
+  return REPORT_PERIODS.map((days) => ({ code: String(days), label: t('reports.period', { days }) }));
+}
 
 /**
  * «Report per il medico» (docs/adr/0019), nella pagina del plugin Emicrania: si sceglie il periodo, si vede
@@ -64,35 +68,32 @@ const OPTIONS: readonly ChipOption[] = REPORT_PERIODS.map((days) => ({ code: Str
     }
   `,
   template: `
-    <p class="title">Report per il medico</p>
-    <p class="hint">
-      Un PDF con i numeri delle tue cefalee e un episodio per riga. Non contiene note, nome o altri dati personali.
-      Lo condividi tu, con la mail o l'app che scegli.
-    </p>
+    <p class="title">{{ t('reports.title') }}</p>
+    <p class="hint">{{ t('reports.hint') }}</p>
     @if (!paired()) {
-      <p class="hint" role="status">Serve un server collegato: il report si crea sul server.</p>
+      <p class="hint" role="status">{{ t('reports.needsServer') }}</p>
     } @else {
       <app-chip-group
-        label="Periodo"
-        [options]="options"
+        [label]="t('reports.periodLabel')"
+        [options]="options()"
         [selected]="[period().toString()]"
         (changed)="setPeriod($event)"
       ></app-chip-group>
       <div class="actions">
         <button type="button" class="button" [disabled]="report.loading() || report.sharing()" (click)="load()">
-          {{ report.loading() ? 'Carico…' : 'Mostra anteprima' }}
+          {{ report.loading() ? t('reports.loading') : t('reports.showPreview') }}
         </button>
       </div>
       @if (report.preview(); as data) {
-        <ul aria-label="Contenuto del report">
+        <ul [attr.aria-label]="t('reports.contents')">
           @for (line of lines(); track line) {
             <li>{{ line }}</li>
           }
         </ul>
-        <p class="hint">RingLife non è un dispositivo medico: il report non contiene diagnosi né consigli su farmaci.</p>
+        <p class="hint">{{ t('reports.disclaimer') }}</p>
         <div class="actions">
           <button type="button" class="button" [disabled]="report.sharing() || report.loading()" (click)="share()">
-            {{ report.sharing() ? 'Preparo il PDF…' : 'Condividi PDF' }}
+            {{ report.sharing() ? t('reports.preparing') : t('reports.share') }}
           </button>
         </div>
       }
@@ -106,7 +107,8 @@ export class MigraineReportComponent {
   protected readonly report = inject(MigraineReportService);
   private readonly credentials = inject(CredentialsService);
 
-  protected readonly options = OPTIONS;
+  protected readonly t = t;
+  protected readonly options = computed(periodOptions);
   protected readonly period = signal<ReportPeriod>(90);
   protected readonly paired = computed(() => this.credentials.paired() !== null);
   protected readonly lines = computed(() => {
@@ -115,7 +117,7 @@ export class MigraineReportComponent {
   });
   protected readonly errorText = computed(() => {
     const error = this.report.error();
-    return error ? `Report non riuscito. ${describeApiError(error.kind)}` : null;
+    return error ? t('reports.failed', { reason: describeApiError(error.kind) }) : null;
   });
 
   protected setPeriod(codes: string[]): void {

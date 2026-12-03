@@ -1,4 +1,5 @@
 import { Component, input, output } from '@angular/core';
+import { t } from '../i18n/i18n';
 
 /** Riga con interruttore: un pulsante `role="switch"`, area di tocco di almeno 44 px su tutta la riga. */
 @Component({
@@ -13,7 +14,7 @@ import { Component, input, output } from '@angular/core';
         }
       </span>
       <span class="track" [class.on]="checked()" aria-hidden="true"><span class="thumb"></span></span>
-      <span class="state">{{ checked() ? 'Acceso' : 'Spento' }}</span>
+      <span class="state">{{ checked() ? t('shared.switch.on') : t('shared.switch.off') }}</span>
     </button>
   `,
 })
@@ -22,4 +23,5 @@ export class SwitchRowComponent {
   readonly description = input<string | null>(null);
   readonly checked = input.required<boolean>();
   readonly toggled = output<boolean>();
+  protected readonly t = t;
 }
