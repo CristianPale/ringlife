@@ -39,9 +39,9 @@ Testing anything that talks to the ring needs a physical phone: the iOS simulato
 
 ## Conventions
 
-- Identifiers and commit messages in English; the app interface in Italian. Most code comments are in Italian: new comments may be in Italian or English. Comments cite design decision records (`docs/adr/NNNN`) that live in the maintainers' notes and are not published.
+- Identifiers and commit messages in English. The app interface is in Italian and English: every new text goes in `mobile/src/app/i18n/messages/` in both languages (the build checks that the keys match), and server texts in `backend/src/main/resources/i18n/`. Most code comments are in Italian: new comments may be in Italian or English. Comments cite design decision records (`docs/adr/NNNN`) that live in the maintainers' notes and are not published.
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org/).
-- Every change a user can see adds one line to `CHANGELOG.md` under «Non rilasciata» («Novità» for features, «Correzioni» for fixes), in Italian. Never write a version number by hand: the release process sets it.
+- Every change a user can see adds one line to `CHANGELOG.md` under «Unreleased» («New» for features, «Fixes» for fixes), in English. Never write a version number by hand: the release process sets it.
 - A change to an index formula needs a new `algo_version` and a recompute, never a silent change. See [docs/scores.md](docs/scores.md).
 - Protocol parsers come with tests built from anonymized captures.
 - Do not copy code from projects whose license is incompatible with Apache-2.0 (for example AGPL code such as Gadgetbridge); reimplement from observed behavior.

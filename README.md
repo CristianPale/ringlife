@@ -44,7 +44,7 @@ RingLife turns a Colmi R09 smart ring into a personal health dashboard that you 
   <tr>
     <td width="25%"><img src="docs/assets/screenshots/today.png" alt="Today: 24-hour ring with last night's sleep, usual sleep window, caffeine window and the Recovery score"></td>
     <td width="25%"><img src="docs/assets/screenshots/today-scores.png" alt="Today: summary sentence, then Sleep, Movement and Stress against your own average"></td>
-    <td width="25%"><img src="docs/assets/screenshots/sleep.png" alt="Sleep: duration, Sleep score against your usual range, sleep stages"></td>
+    <td width="25%"><img src="docs/assets/screenshots/sleep.png" alt="Sleep: duration, Sleep index against your usual range, sleep stages"></td>
     <td width="25%"><img src="docs/assets/screenshots/recovery.png" alt="Recovery detail: the contributors to the score and their weights"></td>
   </tr>
   <tr>
@@ -55,7 +55,7 @@ RingLife turns a Colmi R09 smart ring into a personal health dashboard that you 
   </tr>
 </table>
 
-Sample data, not a real person. The app interface is in Italian.
+Sample data, not a real person. The screenshots show the Italian interface; the app is also in English.
 
 ## Quick start
 
@@ -78,14 +78,15 @@ Full server guide, options and updates: [docs/home-assistant.md](docs/home-assis
 | | |
 |---|---|
 | **Daily scores** | Recovery, Sleep, Movement and Stress on a 0-100 scale, plus sleep debt in hours. Each one shows its contributors and how today compares with your usual range. [Formulas](docs/scores.md) |
+| **Predicted energy** | A curve of your energy for today, drawn on the 24-hour ring, with your energy now and the next dip or peak. It comes from a two-process model (sleep pressure over your last nights, your body clock) with wake-up inertia, the early-afternoon dip, caffeine from the diary and Recovery. Log how you feel from 1 to 5 to compare. An estimate, not a measurement. [Plugins](docs/plugins.md) |
 | **Sleep** | Sleep stages from the ring, regularity, night heart rate, HRV, skin temperature deviation and night SpO2. |
 | **Alerts** | Built-in rules (fatigue, night temperature, resting heart rate, HRV, night breathing, low recovery, migraine risk) and up to 20 rules of your own. Optional end-to-end encrypted push notifications. [API](docs/api.md#alerts) |
-| **Plugins** | Weekly report, migraine diary with a rule-based risk and a report for your doctor, caffeine window, circadian rhythm, social jetlag, vitamin D. [Plugins](docs/plugins.md) |
-| **In the app** | Live heart rate for training and guided breathing, measure-now for heart rate, SpO2, HRV, stress and temperature, a diary, trends over 7, 30 and 90 days, cardio age. |
+| **Plugins** | Predicted energy, weekly report, migraine diary with a rule-based risk and a report for your doctor, caffeine window, circadian rhythm, social jetlag, vitamin D. [Plugins](docs/plugins.md) |
+| **In the app** | Live heart rate for workouts and guided breathing, measure-now for heart rate, SpO2, HRV, stress and temperature, a diary, trends over 7, 30 and 90 days, cardio age. |
 | **Home Assistant** | Sensors through MQTT discovery for your own automations, with examples. [Entities](docs/home-assistant.md#entities) |
 | **Background sync** | iOS background refresh and Shortcuts automations read the ring while the app is closed. |
 
-The app interface is in Italian. The documentation is in English.
+The app is in English and Italian: Settings › Language, or the phone language. The server writes plugin cards, alerts, notifications and the doctor report in the language chosen in the app. Home Assistant entity names stay in Italian. The documentation is in English.
 
 ## How it works
 

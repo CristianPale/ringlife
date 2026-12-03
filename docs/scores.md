@@ -4,7 +4,7 @@ This page describes how RingLife turns ring data into daily indices, metrics and
 
 **RingLife is not a medical device.** The indices and estimates are wellness hints, not medical advice and not diagnoses. All weights and thresholds are initial values that still need tuning. They are not clinical evidence.
 
-The app UI is in Italian. This page uses the English names. The UI labels are: Recovery (Recupero), Sleep (Sonno), Movement (Movimento), Stress (Stress) and Sleep debt (Debito di sonno). The app says "your average" («la tua media») where this page says "baseline".
+The app UI is in Italian and English. This page uses the English names. The Italian UI labels are: Recovery (Recupero), Sleep (Sonno), Movement (Movimento), Stress (Stress) and Sleep debt (Debito di sonno). The app says "your average" («la tua media») where this page says "baseline".
 
 ## Versions
 
@@ -289,3 +289,23 @@ These plugins run on the server. Their cards, parameters and versions are descri
 - Below UV 3 the skin makes little vitamin D. The plugin says so instead of giving minutes.
 - Rounding: to the minute below 10 minutes (at least 1), to 5 minutes from 10 minutes up.
 - The ring does not see the sun. These are estimates from general formulas, not measurements.
+
+### Predicted energy (`energy`)
+
+A two-process model with three corrections. Times are in hours. The day is the day of the wake-up.
+
+- **Usual times**: the median start and end of sleep (`sleep_start_min`, `sleep_end_min`, last 28 nights). Without a median: the plugin parameters `bedtime` and `wakeTime`, which follow the app goals. Usual midpoint `M` = halfway between the two.
+- **Sleep pressure S** (0-1): awake, `S(t) = 1 − (1 − S₀) · e^(−Δt / 18.2)`; asleep, `S(t) = S₀ · e^(−Δt / 4.2)`. `S₀` is the value at the start of the stretch. The model starts 16 hours before the first of the last 7 nights (today included) with `S = 0.093`, the steady state of 16 hours awake and 8 asleep, and walks through the real nights. A night without data counts as the usual times.
+- **Circadian rhythm**: `C(t) = 0.20 · cos(2π · (t − M − 15) / 24)`.
+- **Early-afternoon dip**: `P(t) = −0.07 · e^(−½ · ((t − M − 11) / 1)²)`.
+- **Wake-up inertia**: `I(t) = −0.25 · e^(−(t − wake) / 0.5)`.
+- **Caffeine** (today's diary entries): for each entry `0.06 · dose · (e^(−Δt / 7.21) − e^(−Δt / 0.33)) / n`, where `n` is the maximum of the difference (so the peak is 1) and 7.21 = 5 hours of half-life / ln 2. Dose: coffee 1, energy drink 0.8, other 0.6, tea 0.5. The sum `K` is capped at 0.12.
+- **Recovery**: `R = 0.02 · dev`, where `dev` is the deviation of today's Recovery from its median over the 28 days before (same formula as the baseline, minimum variability 3 points, at least 7 days, limited to [−3, 3]). Without it: 0.
+- **Value**: `A = C + P + I + K + R − S`, then `energy = 100 · (A + 0.75) / 0.60`, rounded and limited to 0-100. The scale is fixed: after a short night the whole curve goes down.
+- **Range**: every 15 minutes from today's wake-up (or the usual one, if the night has not arrived yet) to the usual bedtime, between 12 and 20 hours after the wake-up.
+- **Peak**: the maximum from one hour after the wake-up. **Dip**: the minimum between 4 hours after the wake-up and 4 hours before bedtime, only if it is at least 2 points lower than both the maximum before it and the maximum after it.
+- **Comparison with the answers** (`energy` entries, 1-5, last 30 days): for each answer, the forecast of that day at the nearest quarter hour. The average answer with a forecast of 60 or more and below 60, with at least 3 answers per group.
+
+With 8 hours of sleep (23 to 7), Recovery at the baseline and no caffeine: 36 at wake-up, about 70 in the morning, a dip to 66 around 14:00, a peak of 78 around 16:00, 30 at 23:00. After a 5-hour night the daytime curve drops by about 15 points. A coffee at 13:00 raises the afternoon by 5 to 10 points.
+
+This is an estimate from a general model, not a measurement. The constants, weights and thresholds are initial values that still need tuning.

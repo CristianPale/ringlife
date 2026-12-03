@@ -5,7 +5,7 @@ RingLife has no App Store listing. There are two ways to get the iOS app:
 - **Sideload the IPA** from a release with a sideloading tool and a free Apple ID. No build, no Mac, no paid account, but no push notifications and a 7-day signature to renew. See [Sideload the IPA](#sideload-the-ipa).
 - **Build it** and sign it with your own Apple developer account, on a Mac with Xcode or on GitHub Actions macOS runners, and install it from TestFlight. This is the tested path.
 
-The app UI is in Italian. Some names below (settings sections, the Shortcuts action) are quoted as they appear in the app.
+The app UI is in Italian and English. The language is chosen at the bottom of Settings: System (follows the phone), Italiano or English. Some names below (settings sections, the Shortcuts action) are quoted as they appear in the Italian UI.
 
 The source of the app is in `mobile/`: Ionic and Angular, packaged with Capacitor. The iOS project is `mobile/ios/App/App.xcodeproj`. iPhone is the main platform. Android builds, but it is not the platform the project tests on (see [Android](#android)).
 
@@ -53,7 +53,7 @@ A bundle identifier is unique across all Apple developer accounts. The repositor
 
 `npx cap sync ios` does not copy `appId` into the Xcode project. Change both files.
 
-The background task identifiers `com.ringlife.app.refresh` and `com.ringlife.app.night` appear in `mobile/ios/App/App/Info.plist` (`BGTaskSchedulerPermittedIdentifiers`) and in `mobile/ios/App/App/RingBackgroundPlugin.swift` (`RingBackgroundTask.identifier` and `NightReadTask.identifier`). You can keep them. If you rename them to match your bundle identifier, change both places with the same value.
+The background task identifiers `com.ringlife.app.refresh`, `com.ringlife.app.night` and `com.ringlife.app.nighttemp` appear in `mobile/ios/App/App/Info.plist` (`BGTaskSchedulerPermittedIdentifiers`) and in `mobile/ios/App/App/RingBackgroundPlugin.swift` (`RingBackgroundTask.identifier`, `NightReadTask.identifier` and `NightTemperatureTask.identifier`). You can keep them. If you rename them to match your bundle identifier, change both places with the same value.
 
 The keychain group `com.ringlife.shared` (app and extension entitlements, `RingLifeKeychainGroup` in the app `Info.plist`) is prefixed with your team ID at build time. You can keep it.
 
@@ -287,7 +287,7 @@ You do not need to add these settings. This section explains them, so you can ch
 
 - iPhone only (`TARGETED_DEVICE_FAMILY = 1`).
 - Portrait only.
-- Development language Italian (`CFBundleDevelopmentRegion` = `it`).
+- Development language English (`CFBundleDevelopmentRegion` = `en`). The project has `it.lproj` and `en.lproj` folders. With a phone in another language, iOS uses English, like the System choice in the app.
 
 ### Encryption export compliance
 
@@ -297,9 +297,11 @@ The app uses only the encryption built into iOS: HTTPS. `Info.plist` sets `ITSAp
 
 | Key | Purpose |
 |---|---|
-| `NSBluetoothAlwaysUsageDescription` | Italian text that tells the user why the app uses Bluetooth: to connect to the ring and read health data. Without it, iOS terminates the app at the first Bluetooth access, and App Store Connect rejects the build. |
-| `NSLocalNetworkUsageDescription` | Italian text for the local network permission. The app reaches the home server on the Wi-Fi network. |
+| `NSBluetoothAlwaysUsageDescription` | Text that tells the user why the app uses Bluetooth: to connect to the ring and read health data. Without it, iOS terminates the app at the first Bluetooth access, and App Store Connect rejects the build. |
+| `NSLocalNetworkUsageDescription` | Text for the local network permission. The app reaches the home server on the Wi-Fi network. |
 | `NSAppTransportSecurity` / `NSAllowsLocalNetworking` | Allows plain HTTP only to IP addresses, names without a domain and `.local` names. App Transport Security stays on for every other host. |
+
+`Info.plist` holds the Italian permission texts. The translations are in `InfoPlist.strings` in `it.lproj` and `en.lproj`. The name and description of the Shortcuts action are in `Localizable.strings`, its phrase in `AppShortcuts.strings`. iOS reads these files itself, so they follow the phone language, not the language chosen in the app. Notifications written by the native code (ring not read, low battery) and the Shortcuts action replies follow the app language: the app passes it to the native side with `configure`.
 
 Bluetooth in the foreground needs no other capability.
 
@@ -310,7 +312,7 @@ The app can read the ring while it is in the background. This is iOS only.
 What the project declares:
 
 - `UIBackgroundModes` in `Info.plist`: `bluetooth-central`, `fetch` and `processing`. In Xcode, these appear under Background Modes as "Uses Bluetooth LE accessories", "Background fetch" and "Background processing".
-- `BGTaskSchedulerPermittedIdentifiers` in `Info.plist`: `com.ringlife.app.refresh` and `com.ringlife.app.night`.
+- `BGTaskSchedulerPermittedIdentifiers` in `Info.plist`: `com.ringlife.app.refresh`, `com.ringlife.app.night` and `com.ringlife.app.nighttemp`.
 - Background modes, local notifications and App Intents need no App ID capability. The entitlements file exists for push notifications and the shared keychain (see [Push notifications](#push-notifications)).
 
 How it works:
@@ -320,15 +322,24 @@ How it works:
 3. iOS decides when to wake the app, and whether to wake it at all. It weighs how often you use the app, the battery, Low Power Mode and the Background App Refresh setting. Expect irregular intervals.
 4. When iOS wakes the app, `RingCollector.swift` connects to the ring, sends the same requests as the app, and saves the raw packets. It submits the next request first, so an interrupted run does not stop the cycle.
 5. After a saved reading, the native plugin sends the event `backgroundRead` to the web page. If the app is still in the background and the ring is free, the page decodes the saved packets with its TypeScript parsers, uploads them to the server, downloads new alerts and notifies them. It reports each step to the native side (`chainStep`: `decoded`, `uploaded`, `alerts`). The native side ends the background task at the last step, at an error or when the chain time runs out. If the page does not answer within 2 seconds, the task ends at once and the data waits for the next opening.
-6. Time limits: in a refresh task the reading stops at 18 seconds and the chain at 8 (iOS gives about 30 seconds); in the Shortcuts action 20 and 8; in the night task 25 and 20.
+6. Time limits: in a refresh task the reading stops at 18 seconds and the chain at 8 (iOS gives about 30 seconds); in the Shortcuts action 20 and 8; in the night task (`com.ringlife.app.night`, which runs in the morning) 25 and 20, or 60 and 20 with the temperature measurement; in the night temperature task 60 and 20.
 
-A second task, `BGProcessingTask` `com.ringlife.app.night`, asks iOS for a run each day not earlier than your usual wake time (from the app goals) plus 40 minutes, with network. iOS grants it when the phone is idle, often while charging. At that time the night is over, so the server can already create the night alerts. It follows the same background reading switch.
+A second task, `BGProcessingTask` `com.ringlife.app.night`, asks iOS for a run each day not earlier than your usual wake time (from the app goals) plus 40 minutes, with network. iOS grants it when the phone is idle, often while charging. At that time the night is over, so the server can already create the night alerts. It follows the same background reading switch. With temperature on in Impostazioni › Anello, this task also measures the temperature after the reading (see below).
+
+**Night temperature.** With automatic measurement on, the ring's own temperature history stays empty (see [protocol.md](protocol.md#temperature-measured-by-ringlife)). So RingLife starts an on-demand measurement itself and uploads the value as a `TEMP` sample:
+
+- With the app open: after a successful sync, if the phone has no temperature measurement of the last 30 minutes. Never while the ring is charging, and never during another reading or measurement.
+- At night: a third task, `BGProcessingTask` `com.ringlife.app.nighttemp`, without network or power requirements. It only measures, with a limit of 60 seconds, then runs the chain (20 seconds). It asks iOS for a run not earlier than one hour after your usual bedtime (from the app goals), then again every 90 minutes while it is still before your usual wake time. Outside the night, it asks for the start of the next night. A night of 8 hours gives up to 4 or 5 measurements, if iOS grants them.
+- In the `com.ringlife.app.night` task, in the morning, after the reading.
+- Never in a refresh task or in the Shortcuts action: their 20 to 30 seconds are not enough for a measurement, which returns zeros for about 25 seconds.
+
+The night temperature task follows the background reading switch, the ring linked to RingLife and temperature on in Impostazioni › Anello. In the attempt log its source is the night temperature, and the measurement is the step `tempMeasure`. The server needs at least 3 samples during sleep for the night temperature, so it depends on how often iOS wakes the app.
 
 Conditions:
 
 - The app must have connected to the ring once in the foreground. The collector does not scan. It uses the ring identifier the app saved, or a ring already connected to iOS.
 - Background App Refresh must be on: Settings, General, Background App Refresh, for the system and for RingLife.
-- iOS does not wake an app that you closed by swiping it away in the app switcher. For that case the app offers the Shortcuts action «Leggi l'anello» (`RingReadIntent.swift`, iOS 16 or later). Create a personal automation at a time of day in the Shortcuts app that runs this action. It reads the ring without opening the app.
+- iOS does not wake an app that you closed by swiping it away in the app switcher. For that case the app offers the Shortcuts action «Leggi l'anello» ("Read the ring" on a phone in English; `RingReadIntent.swift`, iOS 16 or later). Create a personal automation at a time of day in the Shortcuts app that runs this action. It reads the ring without opening the app.
 - «Disconnetti» in the app settings pauses all reading, also in the background.
 - The collector does not keep a connection open and does not use Core Bluetooth state restoration.
 - The collector never writes ring settings. Only the app, at each foreground reading, checks the measurements switched on in the ring and writes them again if the ring lost them.

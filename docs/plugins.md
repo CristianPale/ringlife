@@ -4,7 +4,7 @@ A plugin is a small module that reads your daily results and diary and produces 
 
 **RingLife is not a medical device.** Plugin results are wellness hints, not medical advice and not diagnoses. Thresholds and weights are initial guesses, not evidence. Every app screen with health hints shows a disclaimer.
 
-The app UI is in Italian. Each plugin below gives its Italian name in parentheses. The formulas behind the plugins are in [scores.md](scores.md).
+The app UI is in Italian and English. Each plugin below gives its Italian name in parentheses. The formulas behind the plugins are in [scores.md](scores.md).
 
 ## Framework
 
@@ -29,7 +29,7 @@ public interface Plugin {
 | Field | Content |
 |---|---|
 | `id` | Stable identifier, for example `caffeine-window` |
-| `name`, `description` | Text for the app, in Italian |
+| `name`, `description` | Text for the app, in the device language (Italian or English) |
 | `version` | Changes when the plugin logic changes, like `algo_version` for the indices. Results of different versions coexist in the database |
 | `requires` | The data the plugin uses, in words, for the app |
 | `config` | Configuration parameters (below) |
@@ -53,9 +53,10 @@ The app draws each plugin's settings screen from its manifest. A new plugin with
 `PluginContext` holds everything a plugin can read:
 
 - `deviceId`, `today`, `now` and `zone`. A plugin never reads the clock itself.
+- `language`: the device language, Italian or English. The plugin writes its cards, insights and headline in it (see [api.md](api.md#languages)).
 - `config`: the plugin configuration, completed with the defaults.
 - `history`: daily results by local day, read-only. Each day has `scores` (0-100 indices), `metrics` (values with units, such as `sleep_debt`), `features` (such as `sleep_asleep_min`, `hrv_night`) and `deviations` (the baseline deviation of each feature, from −3 to 3).
-- `diary`: caffeine and alcohol entries, headache episodes and their coded details, read-only. Plugins never see the text of free notes.
+- `diary`: caffeine and alcohol entries, energy answers, headache episodes and their coded details, read-only. Plugins never see the text of free notes.
 - `pressure`: the atmospheric pressure change over 24 hours, from the Home Assistant weather entity.
 - `uv`: UV index readings from Home Assistant.
 
@@ -73,7 +74,7 @@ A plugin never sends notifications itself. The alert engine on the server and Ho
 
 ### Cards
 
-The app draws five card types from generic JSON. It ignores types it does not know, so a new plugin needs no new app release. Card texts are already in Italian. A card with an invalid value fails at construction, so a faulty plugin cannot produce a card the app cannot draw.
+The app draws six card types from generic JSON. It ignores types it does not know, so a new plugin needs no new app release. The server writes card texts in the device language, so the app shows them as they are. A card with an invalid value fails at construction, so a faulty plugin cannot produce a card the app cannot draw.
 
 | Type | Fields | Drawn as |
 |---|---|---|
@@ -82,6 +83,7 @@ The app draws five card types from generic JSON. It ignores types it does not kn
 | `list` | `title`, `rows` of `label` and `value` | Label and value rows |
 | `text` | `title` (optional), `body` | A paragraph |
 | `action` | `label`, `action` | A button for an app action: `open-diary`, `log-headache` or `open-breathing`. Never a web address |
+| `curve` | `title`, `fromMin`, `stepMin`, `points` (0-100), `marks` (each `min` and `label`), `caption` | A line through the day with labelled points. `fromMin` is minutes after local midnight of the plugin day, and the points follow at a fixed step of `stepMin` minutes. At most 192 points |
 
 ### State and storage
 
@@ -96,7 +98,8 @@ The server evaluates every enabled plugin for the current day in the server time
 - after each upload, once the daily computation is done;
 - every night, after the nightly recomputation (04:15 by default);
 - after each saved hourly weather reading (pressure or UV);
-- right away when a plugin is switched on or its configuration changes.
+- right away when a plugin is switched on or its configuration changes;
+- right away when the device language changes, so the same request already returns today's results in the new language. Past days keep the language they were computed in until something recomputes them.
 
 Each plugin runs in isolation. If one fails, the server logs only the error type, keeps its previous result and runs the others. Logs never contain health values.
 
@@ -105,6 +108,7 @@ Each plugin runs in isolation. If one fails, the server logs only the error type
 A manifest can declare entities (`EntityDef`): a `key`, a `name`, an `icon` and the allowed `options`.
 
 - Each entity becomes an `enum` sensor `sensor.ringlife_<key>` in the "RingLife" device, through MQTT discovery.
+- Entity names stay in Italian, whatever the device language. They are a contract for your automations.
 - The server publishes the discovery config even before the first evaluation. The options are stable, so automations can rely on them.
 - The state and attributes come from the plugin result of the day. When the plugin is off or has no result, the state is unknown.
 
@@ -191,6 +195,29 @@ Parameters:
 | `mediumFrom` | Medium risk from | 30 | 10-60 |
 | `highFrom` | High risk from (at least `mediumFrom` + 1) | 60 | 40-90 |
 
+### Predicted energy (`energy`, «Energia prevista»)
+
+Draws today's energy curve, from wake-up to your usual bedtime, with its peak and, when there is one, its dip. It is an estimate from a model of your sleep and your daily rhythm, not a measurement: the ring does not measure energy. Every screen with the curve says so. Formula in [scores.md](scores.md#predicted-energy-energy).
+
+- The model is the two-process model of sleep: sleep pressure over the last 7 nights and a 24-hour circadian rhythm anchored to your usual sleep midpoint. Corrections follow: an early-afternoon dip, wake-up inertia, today's caffeine from the diary and today's Recovery against your baseline.
+- A sleep debt lowers the curve by itself, because the model replays the real times of the last 7 nights. A night without data counts as your usual times.
+- Output: one value from 0 to 100 every 15 minutes. The scale is fixed, not relative to the day: after a short night the whole curve is lower.
+- Without last night from the ring, the curve starts from your usual wake time, and the caption says so.
+- Cards: a `curve` card with the dip and the peak marked; a list with wake-up, dip and peak (time and value) and bedtime; a text card on what moves the curve, with a habit hint before the dip (a break outdoors, some movement or a few minutes of guided breathing); the comparison with your answers.
+- Headline: the dip time and the peak time, or only the peak. The cards hold fixed times, never "now", because a stored result ages.
+- On the Today screen the app draws the curve as an arc inside the 24-hour ring, and below it a line with the energy now and the next dip or peak, chosen with the phone clock. It draws only a curve downloaded today. The plugin has no line of its own in "For today" («Per oggi»).
+
+**Your answers.** Log › Energy asks "How is your energy right now?", with five choices from 1 (very low) to 5 (very high). Each answer is a diary entry of kind `energy` with a `level` from 1 to 5, synced like caffeine and alcohol. The plugin page compares the answers of the last 30 days with the forecast at the nearest quarter hour: the average answer when the forecast was 60 or more, and when it was below 60. Each group needs at least 3 answers.
+
+**Personal tuning (not implemented).** The plan is to adapt the phase of the rhythm and the depth of the dip to you, tried only once at least 30 answers are recorded. It would replace the general model only if it errs less on the most recent answers, validated in time order. It would be a new plugin version.
+
+The plugin gives no supplement or medication advice. Its hints are the ones of the other plugins: caffeine window, light and movement, guided breathing. The constants and weights are initial values, not evidence about you.
+
+| Key | Meaning | Default | Range |
+|---|---|---|---|
+| `wakeTime` | Usual wake time, used only while your baseline has no median sleep times | 07:00 | time |
+| `bedtime` | Usual bedtime, used only while your baseline has no median sleep times | 23:00 | time |
+
 ### Caffeine window (`caffeine-window`, «Finestra caffeina»)
 
 Suggests when to start and when to stop caffeine, from your wake time and your sleep goal.
@@ -252,20 +279,20 @@ Estimates how many minutes of sun give enough vitamin D, and after how many minu
 
 ## App plugin
 
-### Training and breathing (`training`, «Allenamento e respirazione»)
+### Workout and breathing (`training`, «Allenamento e respirazione»)
 
 This plugin lives only in the phone app. The server does not know it, and session values never reach the server. You switch it on and off in the app settings.
 
-- The Body tab (Corpo) shows a preview of each session type with your last session, the training minutes of the week and the session history.
+- The Body tab (Corpo) shows a preview of each session type with your last session, the workout minutes of the week and the session history.
 - **Guided breathing** («Respirazione guidata»): a full-screen session with 4 seconds in and 6 seconds out, with your live heart rate.
-- **Training** («Allenamento», `/sessione/allenamento`; the old route `/sessione/battito` still works):
+- **Workout** («Allenamento», `/sessione/allenamento`; the old route `/sessione/battito` still works):
   - Before the start: activity type (walk, run, bike, gym, other) and an optional target zone, 1 to 5. The last choice is proposed next time.
   - During the session: large live heart rate, current zone, and the position against the target zone in words («Nella zona obiettivo», «Sopra», «Sotto»), in amber outside the zone and announced to screen readers. Active time and a chart.
   - Pause and resume (`77 02 04` and `77 03 04` to the ring, not verified on the ring yet). In pause, readings are not recorded and active time stops.
   - After «Fine» the session stays open 60 seconds to measure heart rate recovery. «Salta» closes it at once, without recovery.
   - Heart rate zones, calories and heart rate recovery are described in [scores.md](scores.md#training-calories-and-heart-rate-recovery). Zones need a birth year, calories need birth year and weight.
 - **Live heart rate** comes from the ring's workout mode, about one reading per second (see [protocol.md](protocol.md)). The app resumes the stream after 3 seconds of silence, except in pause.
-- After a session the app shows minimum, average and maximum heart rate, and the averages of the first and the last 30 seconds. A training also shows activity type, active time, calories and recovery.
+- After a session the app shows minimum, average and maximum heart rate, and the averages of the first and the last 30 seconds. A workout also shows activity type, active time, calories and recovery.
 - Session history stays on the phone: the last 50 sessions.
 - A session never runs during a ring sync. The app always disconnects from the ring at the end.
 

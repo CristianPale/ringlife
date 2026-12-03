@@ -75,6 +75,7 @@ The steps below install the app from your own build; the Supervisor builds the i
    |---|---|
    | `MQTT collegato: le entita' di RingLife compaiono in Home Assistant.` | MQTT is connected. |
    | `Registrazione dei telefoni attiva.` | Phone registration is on. |
+   | `Push cifrate attive.` or `Push cifrate spente: ...` | Encrypted push notifications are on, or off because the `apns_*` options are not set. |
    | `Avvio del backend RingLife.` | The backend is starting. |
    | Flyway lines ending with `Successfully applied ... migrations` | The database schema is ready. |
 
@@ -162,7 +163,7 @@ The app package and the container image contain `THIRD-PARTY-LICENSES.txt` (in t
 
 ## Entities
 
-The backend publishes its results through MQTT discovery. Home Assistant shows one device, **RingLife** (model `R09`), with the sensors below. The entity ids are a stable contract for your automations. The display names in Home Assistant are in Italian.
+The backend publishes its results through MQTT discovery. Home Assistant shows one device, **RingLife** (model `R09`), with the sensors below. The entity ids are a stable contract for your automations. The display names in Home Assistant are in Italian, also when the phone app and the device language are in English.
 
 | Entity | What it is | Unit |
 |---|---|---|
@@ -189,7 +190,7 @@ The backend publishes its results through MQTT discovery. Home Assistant shows o
 
 **Migraine risk.** `sensor.ringlife_migraine_risk` is an `enum` sensor with the values `low`, `medium` and `high`. Its attributes are `score` (0-100), `evaluated` (how many of the 10 conditions it could evaluate) and `contributors` (the conditions that count, with their points). It is not a diagnosis: it is a rule-based estimate with initial thresholds. Air pressure counts only when you set `weather_entity` and there are at least two readings one day apart. The sensor is "unknown" when the plugin is off or has too little data.
 
-**Alerts (optional).** `sensor.ringlife_alerts` exists only when publishing to Home Assistant is on in the phone alert settings (off by default). Its state is the number of alerts not yet seen in the app (unit `avvisi`). Its attributes are `title`, `level` (`attenzione` or `alto`) and `day` of the newest alert, empty when there is none. When you turn publishing off, the backend removes the entity (empty discovery config). The title names the problem, for example «Temperatura della notte sopra il tuo solito». If an automation forwards it with the Home Assistant companion app notifications, it travels through their push services: prefer a generic text in the message.
+**Alerts (optional).** `sensor.ringlife_alerts` exists only when publishing to Home Assistant is on in the phone alert settings (off by default). Its state is the number of alerts not yet seen in the app (unit `avvisi`). Its attributes are `title`, `level` (`attenzione` or `alto`) and `day` of the newest alert, empty when there is none. When you turn publishing off, the backend removes the entity (empty discovery config). The title names the problem, for example «Temperatura della notte sopra il tuo solito». It is always in Italian: an alert written in English for the app also keeps its Italian title for this entity. If an automation forwards it with the Home Assistant companion app notifications, it travels through their push services: prefer a generic text in the message.
 
 **Not published yet.** `sensor.ringlife_battery` (ring battery) does not exist yet.
 

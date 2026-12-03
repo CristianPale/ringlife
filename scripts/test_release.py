@@ -27,6 +27,14 @@ ONLY_FIX = "### Novità\n\n### Correzioni\n\n- Notte intera.\n"
 EMPTY = "### Novità\n\n### Correzioni\n"
 
 
+def english(unreleased: str, released: str = "## 0.1.0\n\nFirst tests.\n") -> str:
+    return f"# What's new in RingLife\n\nHead.\n\n## Unreleased\n\n{unreleased}\n{released}"
+
+
+EN_NEW_AND_FIX = "### New\n\n- Today's heart rate.\n\n### Fixes\n\n- Whole night.\n"
+EN_ONLY_NEW = "### New\n\n- Today's heart rate.\n\n### Fixes\n"
+
+
 class NextVersionTest(unittest.TestCase):
     def test_a_new_feature_raises_the_minor(self):
         self.assertEqual(release.next_version(changelog(NEW_AND_FIX)), "0.2.0")
@@ -143,6 +151,43 @@ class SetVersionTest(unittest.TestCase):
         self.assertIn(f"## {version} — 23 novembre 2026", self.read("CHANGELOG.md"))
         self.assertIn(f'version: "{version}"', self.read("ha-app/ringlife/config.yaml"))
 
+    def run_prepare(self):
+        return subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "release.py"), "--root", str(self.root), "prepare", "--date", "2026-11-23"],
+            capture_output=True, text=True, check=False,
+        )
+
+    def test_prepare_also_cuts_the_english_changelog(self):
+        (self.root / "CHANGELOG.md").write_text(changelog(NEW_AND_FIX), encoding="utf-8")
+        (self.root / "public").mkdir()
+        (self.root / "public" / "CHANGELOG.md").write_text(english(EN_NEW_AND_FIX), encoding="utf-8")
+        result = self.run_prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        text = self.read("public/CHANGELOG.md")
+        self.assertIn("## Unreleased\n\n### New\n\n### Fixes\n\n## 0.2.0 — 23 November 2026\n", text)
+        self.assertEqual(release.notes(text, "0.2.0", release.ENGLISH), "### New\n\n- Today's heart rate.\n\n### Fixes\n\n- Whole night.\n")
+
+    def test_a_missing_english_entry_stops_the_release(self):
+        (self.root / "CHANGELOG.md").write_text(changelog(NEW_AND_FIX), encoding="utf-8")
+        (self.root / "public").mkdir()
+        (self.root / "public" / "CHANGELOG.md").write_text(english(EN_ONLY_NEW), encoding="utf-8")
+        config = self.read("ha-app/ringlife/config.yaml")
+        result = self.run_prepare()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("«Fixes» ha 0 voci", result.stderr)
+        self.assertEqual(self.read("ha-app/ringlife/config.yaml"), config)
+        self.assertIn("## Non rilasciata\n\n### Novità\n\n- Battito", self.read("CHANGELOG.md"))
+
+    def test_english_notes_fall_back_to_italian_for_an_older_version(self):
+        (self.root / "public").mkdir()
+        (self.root / "public" / "CHANGELOG.md").write_text(english(EN_NEW_AND_FIX), encoding="utf-8")
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "release.py"), "--root", str(self.root), "notes", "1.2.1", "--lang", "en"],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Pagina del progetto", result.stdout)
+
     def test_an_empty_changelog_stops_the_release_with_a_clear_message(self):
         (self.root / "CHANGELOG.md").write_text(changelog(EMPTY), encoding="utf-8")
         config = self.read("ha-app/ringlife/config.yaml")
@@ -160,6 +205,21 @@ class RepositoryChangelogTest(unittest.TestCase):
         text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         release.unreleased(text)
         self.assertIsNotNone(release.current(text))
+
+    def test_the_english_changelog_has_the_same_versions_and_entries(self):
+        italian = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        english = (ROOT / "public" / "CHANGELOG.md").read_text(encoding="utf-8")
+        release.check_translation(italian, english)
+
+        def released(text):
+            out = {}
+            for title, lines in release.sections(text):
+                match = release.RELEASED.match(f"## {title}")
+                if match:
+                    out[match.group(1)] = len(release.entries(lines))
+            return out
+
+        self.assertEqual(released(english), released(italian))
 
 
 if __name__ == "__main__":

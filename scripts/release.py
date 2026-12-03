@@ -9,13 +9,18 @@ Comandi:
   release.py prepare [--version X.Y.Z] [--date AAAA-MM-GG]
                                               chiude «Non rilasciata» in una sezione con la versione e la data e scrive
                                               la versione nei file dell'app e del server; stampa la versione
-  release.py notes VERSIONE [--plain]         le note di una versione (per la release GitHub); --plain senza markdown
+  release.py notes VERSIONE [--plain] [--lang en]
+                                              le note di una versione (per la release GitHub); --plain senza markdown;
+                                              --lang en dal changelog inglese del repository pubblico
   release.py build-notes VERSIONE             le note per una build di TestFlight: «Non rilasciata» se ha voci, se no
                                               quelle della versione
   release.py current                          l'ultima versione rilasciata
 
 La versione successiva: minore se «Non rilasciata» ha novità, patch se ha solo correzioni. --version la sceglie a
 mano (per esempio 1.0.0) e deve essere più alta dell'ultima.
+
+public/CHANGELOG.md è lo stesso changelog in inglese, per il repository pubblico (docs/adr/0038): «Unreleased» con
+«New» e «Fixes». `prepare` chiude anche quello, e si ferma se le sue voci non sono tante quante quelle italiane.
 """
 
 from __future__ import annotations
@@ -24,6 +29,7 @@ import argparse
 import datetime
 import re
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -37,12 +43,34 @@ MONTHS = [
     "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno",
     "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre",
 ]
+ENGLISH_MONTHS = [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+]
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 RELEASED = re.compile(r"^## (\d+\.\d+\.\d+)\b")
 
 
 class ReleaseError(Exception):
     """Un errore da dire così com'è a chi lancia il rilascio."""
+
+
+@dataclass(frozen=True)
+class Labels:
+    """I titoli di un changelog nella sua lingua, e dove sta."""
+
+    path: str
+    unreleased: str
+    new: str
+    fixes: str
+    months: list[str]
+
+    def date(self, day: datetime.date) -> str:
+        return f"{day.day} {self.months[day.month - 1]} {day.year}"
+
+
+ITALIAN = Labels(CHANGELOG, UNRELEASED, NEW, FIXES, MONTHS)
+ENGLISH = Labels("public/CHANGELOG.md", "Unreleased", "New", "Fixes", ENGLISH_MONTHS)
 
 
 def parse_version(text: str) -> tuple[int, int, int]:
@@ -75,11 +103,11 @@ def entries(lines: list[str]) -> list[str]:
     return [line for line in lines if line.startswith("- ")]
 
 
-def unreleased(text: str) -> list[str]:
+def unreleased(text: str, labels: Labels = ITALIAN) -> list[str]:
     for title, lines in sections(text):
-        if title == UNRELEASED:
+        if title == labels.unreleased:
             return lines
-    raise ReleaseError(f"CHANGELOG.md non ha la sezione «## {UNRELEASED}».")
+    raise ReleaseError(f"{labels.path} non ha la sezione «## {labels.unreleased}».")
 
 
 def subsection(lines: list[str], name: str) -> list[str]:
@@ -121,18 +149,21 @@ def next_version(text: str, override: str = "") -> str:
     return format_version((major, minor, patch + 1) if only_fixes else (major, minor + 1, 0))
 
 
-def cut(text: str, version: str, day: datetime.date) -> str:
+def cut(text: str, version: str, day: datetime.date, labels: Labels = ITALIAN) -> str:
     """Chiude «Non rilasciata» nella sezione della versione e ne apre una nuova, vuota, sopra."""
     out: list[str] = []
     for title, lines in sections(text):
         if title == "":
             out.extend(lines)
             continue
-        if title != UNRELEASED:
+        if title != labels.unreleased:
             out.append(f"## {title}")
             out.extend(lines)
             continue
-        out.extend([f"## {UNRELEASED}", "", f"### {NEW}", "", f"### {FIXES}", "", f"## {version} — {italian_date(day)}"])
+        out.extend([
+            f"## {labels.unreleased}", "", f"### {labels.new}", "", f"### {labels.fixes}", "",
+            f"## {version} — {labels.date(day)}",
+        ])
         out.extend(drop_empty_subsections(lines))
     return "\n".join(out).rstrip("\n") + "\n"
 
@@ -160,12 +191,26 @@ def drop_empty_subsections(lines: list[str]) -> list[str]:
     return out + [""]
 
 
-def notes(text: str, version: str) -> str:
+def notes(text: str, version: str, labels: Labels = ITALIAN) -> str:
     for title, lines in sections(text):
         match = RELEASED.match(f"## {title}")
         if match and match.group(1) == version:
             return "\n".join(drop_empty_subsections(lines)).strip() + "\n"
-    raise ReleaseError(f"CHANGELOG.md non ha la versione {version}.")
+    raise ReleaseError(f"{labels.path} non ha la versione {version}.")
+
+
+def check_translation(italian: str, english: str) -> None:
+    """Le voci non ancora rilasciate devono esserci in tutte e due le lingue: tante novità e tante correzioni."""
+    it_lines = unreleased(italian, ITALIAN)
+    en_lines = unreleased(english, ENGLISH)
+    for it_name, en_name in ((ITALIAN.new, ENGLISH.new), (ITALIAN.fixes, ENGLISH.fixes)):
+        it_count = len(entries(subsection(it_lines, it_name)))
+        en_count = len(entries(subsection(en_lines, en_name)))
+        if it_count != en_count:
+            raise ReleaseError(
+                f"{ENGLISH.path}: «{ENGLISH.unreleased}» › «{en_name}» ha {en_count} voci, {CHANGELOG} › «{it_name}» "
+                f"ne ha {it_count}. Scrivi in inglese le stesse voci prima di rilasciare."
+            )
 
 
 def build_notes(text: str, version: str) -> str:
@@ -240,6 +285,7 @@ def main(argv: list[str]) -> int:
     notes_command = commands.add_parser("notes")
     notes_command.add_argument("version")
     notes_command.add_argument("--plain", action="store_true")
+    notes_command.add_argument("--lang", choices=["it", "en"], default="it")
     build_command = commands.add_parser("build-notes")
     build_command.add_argument("version")
     commands.add_parser("current")
@@ -248,17 +294,31 @@ def main(argv: list[str]) -> int:
     root = Path(args.root)
     changelog = root / CHANGELOG
     text = changelog.read_text(encoding="utf-8")
+    english_changelog = root / ENGLISH.path
     try:
         if args.command == "next":
             print(next_version(text, args.version))
         elif args.command == "prepare":
             version = next_version(text, args.version)
             day = datetime.date.fromisoformat(args.date) if args.date else datetime.date.today()
+            english = english_changelog.read_text(encoding="utf-8") if english_changelog.is_file() else None
+            if english is not None:
+                check_translation(text, english)
             changelog.write_text(cut(text, version, day), encoding="utf-8")
+            if english is not None:
+                english_changelog.write_text(cut(english, version, day, ENGLISH), encoding="utf-8")
             set_version(root, version)
             print(version)
         elif args.command == "notes":
-            body = notes(text, args.version)
+            if args.lang == "en" and english_changelog.is_file():
+                english = english_changelog.read_text(encoding="utf-8")
+                # A version from before the English changelog falls back to the Italian notes.
+                try:
+                    body = notes(english, args.version, ENGLISH)
+                except ReleaseError:
+                    body = notes(text, args.version)
+            else:
+                body = notes(text, args.version)
             print(plain(body) if args.plain else body, end="")
         elif args.command == "build-notes":
             print(plain(build_notes(text, args.version)), end="")

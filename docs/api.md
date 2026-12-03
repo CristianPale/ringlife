@@ -11,6 +11,7 @@ RingLife is not a medical device. Its scores and estimates are not diagnoses.
 - Timestamps are milliseconds since the Unix epoch, in UTC.
 - A "day" is a local date (`YYYY-MM-DD`) in the server time zone. The time zone is the `timezone` option of the Home Assistant app (default `Europe/Rome`). Sleep belongs to the day you wake up.
 - All examples use invented values.
+- Texts written for the user follow the device language, Italian or English (see [Languages](#languages)). Codes such as `attenzione`, `buono` or `notifica` are values, not texts, and stay the same in both languages.
 
 ## Authentication
 
@@ -26,6 +27,18 @@ The API uses two credentials.
 - A device token is valid only for its own `deviceId`. A token of another device gets the same 401 as a wrong token.
 - The server stores only a hash of each token. The token is shown once, in the registration response.
 - The server has no request rate limit. Keep it on your home network and Tailscale only (see [home-assistant.md](home-assistant.md)).
+
+## Languages
+
+The server writes texts in Italian or English. The app sends `Accept-Language` on every call.
+
+- **Device language.** On every route under `/api/v1/devices/{deviceId}/...`, after the token check, the server reads the first entry of `Accept-Language`. If its primary tag is `it` or `en`, the server saves it as the device language (`en-GB,en;q=0.9` is English). Any other language, or no header, keeps the saved one. A new device starts in Italian.
+- **Texts in the device language**: plugin manifests (`name`, `description`, `requires`, parameter labels), plugin cards, insights and headlines, alert rule names and descriptions, units in the alert configuration, custom rule names, alert event titles and bodies, and push texts. The server needs the saved language because the nightly job, the alerts and the push pass run without a request.
+- **When the language changes**, the server evaluates today's plugins again before it answers, so the same request already returns them in the new language. Results of past days keep the language they were computed in until something recomputes them. Alert events already created keep the language of their creation.
+- **Texts in the request language**: error messages follow the `Accept-Language` of the request, and are in Italian without a usable header. The headache report (JSON preview and PDF, file name included) follows the request header, and the device language without a usable one.
+- **Home Assistant** entity names stay in Italian, whatever the device language (see [home-assistant.md](home-assistant.md#entities)).
+- Numbers inside texts use the format of the language: `7,5` and `4.000` in Italian, `7.5` and `4,000` in English.
+- The server texts live in `backend/src/main/resources/i18n/messages_it.properties` and `messages_en.properties`. A key missing in English falls back to Italian.
 
 ## Endpoints
 
@@ -175,13 +188,14 @@ Authorization: Bearer <token>
 
 All top-level fields are optional.
 
-**Entries** (caffeine, alcohol, notes):
+**Entries** (caffeine, alcohol, notes, energy answers):
 
 | Field | Values |
 |---|---|
-| `kind` | `caffeine`, `alcohol` or `note` |
+| `kind` | `caffeine`, `alcohol`, `note` or `energy` |
 | `drink` | For `caffeine`: `coffee`, `tea`, `energy`, `other`. For `alcohol`: `wine`, `beer`, `spirits`, `other`. |
 | `text` | For `note`: not blank, at most 1,000 characters. |
+| `level` | For `energy`: 1 (very low) to 5 (very high), the answer to "How is your energy right now?". The [Predicted energy](plugins.md#predicted-energy-energy-energia-prevista) plugin compares these answers with its forecast. |
 
 **Headache episodes:**
 
@@ -296,7 +310,7 @@ The same `median`, `deviation` and `spread` for each score of the day. The serve
 
 ## Plugins
 
-Plugins are server modules that add cards and insights for a day. Contract and specifications are in [plugins.md](plugins.md). Registered plugins: `weekly-report`, `migraine`, `caffeine-window`, `circadian`, `social-jetlag`, `vitamin-d`. A plugin is on until you turn it off.
+Plugins are server modules that add cards and insights for a day. Contract and specifications are in [plugins.md](plugins.md). Registered plugins: `weekly-report`, `migraine`, `energy`, `caffeine-window`, `circadian`, `social-jetlag`, `vitamin-d`. A plugin is on until you turn it off.
 
 ### List plugins
 
@@ -321,14 +335,14 @@ Authorization: Bearer <token>
 
 - `manifest.config` lists the parameters: `{ "key", "label", "type", "defaultValue", "min", "max" }`. `type` is `INT`, `BOOL` or `TIME`. `min` and `max` apply to `INT` only. A `TIME` value is `HH:mm`.
 - `manifest.entities` lists the Home Assistant entities of the plugin: `{ "key", "name", "icon", "options" }`.
-- `manifest.cadence` is `daily` or `weekly`: how often the result deserves a look. The app shows `daily` plugins (`migraine`, `caffeine-window`, `vitamin-d`) as one line each on the Today screen, and `weekly` plugins (`circadian`, `social-jetlag`, `weekly-report`) on the Trends tab. An older server does not send it: a client treats it as `daily`.
+- `manifest.cadence` is `daily` or `weekly`: how often the result deserves a look. The app shows `daily` plugins (`migraine`, `caffeine-window`, `vitamin-d`) as one line each on the Today screen (`energy`, also `daily`, is drawn on the 24-hour ring instead), and `weekly` plugins (`circadian`, `social-jetlag`, `weekly-report`) on the Trends tab. An older server does not send it: a client treats it as `daily`.
 - `config` is the full configuration: defaults, overwritten by your chosen values.
 - `result` is `null` when the plugin is off or the day is not computed yet.
 - `result.insights` items are `{ "level", "title", "text" }`, with `level` `info` or `attenzione`.
 - `result.entities` items are `{ "key", "state", "attributes" }`.
-- `result.headline` is the summary line the app shows next to the plugin name, for example «Emicrania · Rischio basso». `value` is a short Italian phrase (about 24 characters at most). `tone` is `null` or `attenzione`, only when the line deserves a look. `headline` is `null` when the plugin has nothing short to say, for example with too little data. Results stored before this field do not have it: a client treats it as `null`. The headline reuses values the plugin already computes, so the cards and the plugin `version` do not change.
+- `result.headline` is the summary line the app shows next to the plugin name, for example «Emicrania · Rischio basso». `value` is a short phrase in the device language (about 24 characters at most). `tone` is `null` or `attenzione`, only when the line deserves a look. `headline` is `null` when the plugin has nothing short to say, for example with too little data. Results stored before this field do not have it: a client treats it as `null`. The headline reuses values the plugin already computes, so the cards and the plugin `version` do not change.
 - `result.alerts` is optional. It exists only when the plugin raises an alert: a list of `{ "rule", "title", "body", "values" }`, where `rule` is the alert rule it feeds. Today only the migraine plugin uses it (rule `migraine-risk`, high risk). The server turns it into an alert event (see [Alerts](#alerts)). The app does not read it from here.
-- Names and texts are in Italian.
+- Names, labels and texts are in the device language, Italian or English (see [Languages](#languages)). Codes such as `zone`, `level` and `tone` do not change with the language.
 
 Card types:
 
@@ -339,6 +353,15 @@ Card types:
 | `list` | `title`, `rows` (each `{ "label", "value" }`) |
 | `text` | `title`, `body` |
 | `action` | `label`, `action`: an app action (`open-diary`, `log-headache`, `open-breathing`), never a URL |
+| `curve` | `title`, `fromMin`, `stepMin`, `points` (each 0-100), `marks` (each `{ "min", "label" }`), `caption` |
+
+A `curve` card is a series of values through the day. `fromMin` is the first point, in minutes after local midnight of the plugin day. The points follow at a fixed step of `stepMin` minutes (15 for the `energy` plugin). There are 1 to 192 points. `marks` are labelled points, for example the dip and the peak, with `min` in minutes after local midnight. A stored result never says "now": the app compares the curve with the phone clock.
+
+```json
+{ "type": "curve", "title": "Today's predicted energy", "fromMin": 420, "stepMin": 15,
+  "points": [36, 41, 47, 52, 56], "marks": [ { "min": 840, "label": "Dip" }, { "min": 990, "label": "Peak" } ],
+  "caption": "An estimate from a model of your sleep and your rhythm, not a measurement: the ring does not measure energy." }
+```
 
 A client ignores card types it does not know.
 
@@ -386,10 +409,10 @@ The `summary` form returns JSON:
 The second form returns the PDF:
 
 - `Content-Type: application/pdf`
-- `Content-Disposition: attachment; filename="report-cefalee-<to>.pdf"`
+- `Content-Disposition: attachment; filename="report-cefalee-<to>.pdf"` in Italian, `headache-report-<to>.pdf` in English
 - `Cache-Control: no-store`
 
-The server builds the PDF in memory and never stores it. The report never contains free-text diary notes, names or other personal details. Symptoms, location, medication effect and causes are the diary codes.
+Both forms, the PDF file name included, are in the language of the request `Accept-Language`, or in the device language without a usable header. The server builds the PDF in memory and never stores it. The report never contains free-text diary notes, names or other personal details. Symptoms, location, medication effect and causes are the diary codes.
 
 ## Alerts
 
@@ -417,14 +440,14 @@ The response has the general settings and every rule, with defaults where the us
 {
   "settings": { "quietStart": "22:30", "quietEnd": "07:00", "lockScreen": "breve", "homeAssistant": false },
   "rules": [
-    { "id": "temperature", "name": "Temperatura della notte", "description": "...",
+    { "id": "temperature", "name": "Night temperature", "description": "...",
       "level": "attenzione", "usesAverage": true,
       "params": { "sensitivity": true, "days": { "min": 2, "max": 7 }, "threshold": null },
       "enabled": true, "sensitivity": "normale", "days": 2, "threshold": null, "delivery": "notifica" },
-    { "id": "recovery-low", "name": "Recupero basso", "description": "...",
+    { "id": "recovery-low", "name": "Low Recovery", "description": "...",
       "level": "attenzione", "usesAverage": true,
       "params": { "sensitivity": false, "days": { "min": 1, "max": 7 },
-                  "threshold": { "unit": "punti", "min": 30, "max": 90, "step": 1 } },
+                  "threshold": { "unit": "points", "min": 30, "max": 90, "step": 1 } },
       "enabled": true, "sensitivity": null, "days": 3, "threshold": 70, "delivery": "notifica" }
   ],
   "custom": [],
@@ -433,7 +456,7 @@ The response has the general settings and every rule, with defaults where the us
 }
 ```
 
-`custom`, `metrics` and `maxCustom` belong to custom rules (next section).
+The example is from a device in English. Rule names, descriptions and threshold units are in the device language (in Italian, for example, «Temperatura della notte» and «punti»). `custom`, `metrics` and `maxCustom` belong to custom rules (next section).
 
 Built-in rules:
 
@@ -471,7 +494,7 @@ Authorization: Bearer <token>
 
 | Status | When |
 |---|---|
-| 400 | Unknown rule («Regola sconosciuta»), a parameter the rule does not have («Parametro non previsto: temperature.threshold») or a value out of range («Parametro non valido: temperature.days»). Nothing is written. |
+| 400 | Unknown rule ("Unknown rule"), a parameter the rule does not have ("Unexpected parameter: temperature.threshold") or a value out of range ("Invalid parameter: temperature.days"). Nothing is written. |
 
 ### Custom rules
 
@@ -482,13 +505,13 @@ The user can build up to 20 rules per device: metric, comparison, amount, days i
 ```json
 {
   "custom": [
-    { "id": "custom-3fa91c0e", "name": "Passi sotto 3.000 per 3 giorni di fila", "metric": "steps", "comparison": "below",
+    { "id": "custom-3fa91c0e", "name": "Steps below 3,000 for 3 days in a row", "metric": "steps", "comparison": "below",
       "amount": 3000, "days": 3, "level": "attenzione", "delivery": "notifica", "enabled": true }
   ],
   "metrics": [
-    { "id": "resting_hr", "name": "Battito a riposo", "unit": "battiti al minuto", "night": true, "average": true,
+    { "id": "resting_hr", "name": "Resting heart rate", "unit": "beats per minute", "night": true, "average": true,
       "value": { "min": 30, "max": 120, "step": 1 } },
-    { "id": "temperature", "name": "Temperatura della notte", "unit": null, "night": true, "average": true, "value": null }
+    { "id": "temperature", "name": "Night temperature", "unit": null, "night": true, "average": true, "value": null }
   ],
   "maxCustom": 20
 }
@@ -496,17 +519,19 @@ The user can build up to 20 rules per device: metric, comparison, amount, days i
 
 | `metric` | `unit` | Night | Baseline comparison | Value range (min-max, step) | Read from | `route` |
 |---|---|---|---|---|---|---|
-| `resting_hr` | battiti al minuto | yes | yes | 30-120, 1 | feature `resting_hr` | `/indici/recupero` |
+| `resting_hr` | beats per minute | yes | yes | 30-120, 1 | feature `resting_hr` | `/indici/recupero` |
 | `hrv` | ms | yes | yes | 5-200, 1 | feature `hrv_night` | `/indici/recupero` |
 | `temperature` | `null` | yes | yes | baseline only | feature `temp_night` | `/indici/recupero` |
 | `spo2` | `null` | yes | yes | baseline only | feature `spo2_median` | `/tabs/sonno` |
 | `sleep_hours` | h | yes | no | 2-12, 0.5 | feature `sleep_asleep_min` / 60 | `/tabs/sonno` |
 | `sleep_debt` | h | yes | no | 1-20, 0.5 | metric `sleep_debt` | `/tabs/sonno` |
-| `sleep_score` | punti | yes | no | 0-100, 1 | score `sleep` | `/tabs/sonno` |
-| `recovery_score` | punti | yes | no | 0-100, 1 | score `recovery` | `/indici/recupero` |
-| `stress_score` | punti | no | no | 0-100, 1 | score `stress` | `/indici/stress` |
-| `movement_score` | punti | no | no | 0-100, 1 | score `movement` | `/indici/movimento` |
-| `steps` | passi | no | no | 500-30000, 500 | feature `steps` | `/indici/movimento` |
+| `sleep_score` | points | yes | no | 0-100, 1 | score `sleep` | `/tabs/sonno` |
+| `recovery_score` | points | yes | no | 0-100, 1 | score `recovery` | `/indici/recupero` |
+| `stress_score` | points | no | no | 0-100, 1 | score `stress` | `/indici/stress` |
+| `movement_score` | points | no | no | 0-100, 1 | score `movement` | `/indici/movimento` |
+| `steps` | steps | no | no | 500-30000, 500 | feature `steps` | `/indici/movimento` |
+
+Metric names and units are in the device language. The example and the table show English; in Italian the units are «battiti al minuto», «punti» and «passi».
 
 - `comparison`:
   - `above_average` and `below_average`: the day's deviation from the baseline is ≥ +N or ≤ −N. `amount` = N, from 1 to 3, step 0.5. Only for metrics with `average`.
@@ -514,8 +539,8 @@ The user can build up to 20 rules per device: metric, comparison, amount, days i
 - `days` 1-7: N consecutive days that end on the evaluated day, each with the condition. A day without data breaks the series.
 - `level` `attenzione` or `alto`. `delivery` `notifica` (default), `importante` or `elenco`.
 - **Night metrics** (`night: true`): a day is evaluated only after the night is over, as for the built-in rules. **Day metrics** (steps, Stress, Movement): only finished days, never today. Baseline comparisons stay silent until the deviation exists.
-- The server writes `name` in Italian, in the same format as the app preview, for example «Passi sotto 3.000» or «Battito a riposo sopra la tua media di 2 scostamenti», followed by « per N notti di fila» or « per N giorni di fila» when `days` > 1. There are no free-text names.
-- An event of a custom rule has `rule` = the rule id, the rule `level` and `delivery`, and the metric `route`. Its body always ends with «Avviso creato da te.».
+- The server writes `name` in the device language, in the same format as the app preview. In English, for example, "Steps below 3,000" or "Resting heart rate above your average by 2 deviations", followed by " for N nights in a row" or " for N days in a row" when `days` > 1. In Italian: «Passi sotto 3.000», «Battito a riposo sopra la tua media di 2 scostamenti», « per N notti di fila». There are no free-text names.
+- An event of a custom rule has `rule` = the rule id, the rule `level` and `delivery`, and the metric `route`. Its body always ends with "An alert you created." (in Italian «Avviso creato da te.»).
 
 ```
 POST   /api/v1/devices/{deviceId}/alerts/custom
@@ -532,8 +557,8 @@ Authorization: Bearer <token>
 
 | Status | When |
 |---|---|
-| 400 | Missing field («Campo obbligatorio: metric»), unknown metric, a comparison the metric does not have, an amount out of range or off the step, invalid `days`, `level` or `delivery`, the 21st rule («Al massimo 20 avvisi tuoi»). Nothing is written. |
-| 404 | A rule that does not exist or belongs to another device («Regola sconosciuta») |
+| 400 | Missing field ("Required field: metric"), unknown metric, a comparison the metric does not have, an amount out of range or off the step, invalid `days`, `level` or `delivery`, the 21st rule ("At most 20 alerts of your own"). Nothing is written. |
+| 404 | A rule that does not exist or belongs to another device ("Unknown rule") |
 
 ### Events
 
@@ -555,7 +580,7 @@ The response has the events created from that instant on, newest day first (with
 
 - At most one event per rule and day. Once written, an event never changes, except `seenAt`.
 - `day` is the local day the event is about. `deliverAfter` (ms or `null`) is the instant before which it must not be notified.
-- Texts are in Italian, short and neutral. The title says the problem. The body says how much and since when, with a habit suggestion. Never a diagnosis. Only the night breathing alert suggests a doctor if the drop continues.
+- Texts are in the device language at the time the event is created, short and neutral. The title says the problem. The body says how much and since when, with a habit suggestion. Never a diagnosis. Only the night breathing alert suggests a doctor if the drop continues.
 - `push`: `none` (push off on the server or the phone, or delivery `elenco`), `pending` (the server will send it), `sent` or `failed`. The phone notifies locally only events with `none` or `failed`. The server delivers the others, so there are no duplicates. A missing field counts as `none`.
 
 ```
@@ -594,13 +619,15 @@ Authorization: Bearer <token>
 
 | Status | When |
 |---|---|
-| 400 | Missing field («Campo obbligatorio: token», also for `key` and `environment`), invalid token, key or environment («Parametro non valido: token»). Nothing is written. |
+| 400 | Missing field ("Required field: token", also for `key` and `environment`), invalid token, key or environment ("Invalid parameter: token"). Nothing is written. |
 
 **When a push leaves.** A new event with delivery `notifica` or `importante`, on a registered device with the server ready, starts as `pending` with a delivery time. The delivery time is now or `deliverAfter`. If it falls inside the device quiet hours, it moves to their end (also across midnight, in the server time zone). Every minute a pass takes the events that are due and sends **one push per device**:
 
 - one event: its title, text and page;
-- more events: «N avvisi», the titles separated by «; », page `/avvisi`;
-- `lockScreen` `generico`: «RingLife» and «Un nuovo avviso.» (or «N nuovi avvisi.»), page `/avvisi`.
+- more events: "N alerts" («N avvisi»), the titles separated by "; ", page `/avvisi`;
+- `lockScreen` `generico`: "RingLife" and "A new alert." or "N new alerts." («Un nuovo avviso.», «N nuovi avvisi.»), page `/avvisi`.
+
+The push words above and the fallback text are in the device language when the push leaves. The event titles and texts keep the language of their creation.
 
 If one of the events is `importante`, the push asks for the `time-sensitive` interruption level, otherwise `active`. An event created more than 3 days before is not sent (`failed`).
 
@@ -616,12 +643,12 @@ An error never stops a data upload or the pass.
 **The request.** `POST https://api.push.apple.com/3/device/<token>` (`api.sandbox.push.apple.com` for `sandbox`) over HTTP/2. Headers: `authorization: bearer <ES256 JWT signed with the .p8 key, renewed every 50 minutes>`, `apns-topic`, `apns-push-type: alert`, `apns-priority: 10`, `apns-expiration` one day ahead. Body:
 
 ```json
-{ "aps": { "alert": { "title": "RingLife", "body": "Avviso di RingLife" }, "mutable-content": 1, "thread-id": "alerts",
+{ "aps": { "alert": { "title": "RingLife", "body": "RingLife alert" }, "mutable-content": 1, "thread-id": "alerts",
            "sound": "default", "interruption-level": "active" },
   "rl": { "v": 1, "c": "<base64 of nonce (12 bytes) ‖ ciphertext ‖ tag (16 bytes)>" } }
 ```
 
-`c` is the JSON `{ "title", "body", "route", "ids": [...] }` encrypted with AES-256-GCM, the phone key and no associated data. This is the CryptoKit "combined" format. The notification service extension on the phone decrypts it and replaces the fallback text. See [ios-build.md](ios-build.md#push-notifications) for the app side.
+`c` is the JSON `{ "title", "body", "route", "ids": [...] }` encrypted with AES-256-GCM, the phone key and no associated data. This is the CryptoKit "combined" format. The fallback `body` is "RingLife alert" in English and «Avviso di RingLife» in Italian. The notification service extension on the phone decrypts it and replaces the fallback text. See [ios-build.md](ios-build.md#push-notifications) for the app side.
 
 ## Purge old data
 
@@ -655,7 +682,7 @@ There is no button for this in the app. Run it from a terminal.
 
 ## Errors
 
-Error responses have the body `{ "error": "<message>" }`. Messages are in Italian and never repeat the values received.
+Error responses have the body `{ "error": "<message>" }`. Messages follow the `Accept-Language` of the request, English or Italian, and are in Italian without a usable header. They never repeat the values received.
 
 | Status | When |
 |---|---|

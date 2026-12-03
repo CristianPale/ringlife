@@ -25,7 +25,7 @@ Restart the app after changing an option.
 
 With `apns_key`, `apns_key_id` and `apns_team_id` set, the server sends alerts to the iPhone also when the app is closed, through the Apple Push Notification service (APNs). Without them, alerts arrive when the app opens or reads the ring in the background.
 
-Apple does not see the content of the alerts: title and text are encrypted with a key that the phone creates and sends only to your server. Apple sees the phone token, the time, the size and the fallback text. Turn push on in the phone app: Impostazioni › Notifiche › «Notifiche dal server di casa». The server must reach `api.push.apple.com` on port 443.
+Apple does not see the content of the alerts: title and text are encrypted with a key that the phone creates and sends only to your server. Apple sees the phone token, the time, the size and the fallback text. Turn push on in the phone app: Settings › Notifications › "Notifications from your home server" (in Italian: Impostazioni › Notifiche › «Notifiche dal server di casa»). Alert texts and the fallback text are in the language chosen in the app, Italian or English. The server must reach `api.push.apple.com` on port 443.
 
 The `.p8` key is a secret: never put it in a repository, a log or a chat. Full setup (APNs key, App IDs, notification extension): `docs/ios-build.md` of the repository.
 
@@ -41,8 +41,8 @@ The database is a single SQLite file in the app's `/data`, so it is part of Home
 
 ## Logs
 
-The log never contains health values or the pairing secret. Read it from the app's Log tab.
+The log never contains health values or the pairing secret. Read it from the app's Log tab. Log messages are in Italian.
 
 ## Entities in Home Assistant
 
-The app uses the Home Assistant MQTT broker (the Mosquitto app, installed and started first) and creates the "RingLife" device with its sensors: indices (Sleep, Movement, Recovery, Stress), sleep debt, resting heart rate, HRV, temperature deviation, sleep start and end, steps today and last sync. Plugins add their own entities, such as the migraine risk. The full list and example automations are in `docs/home-assistant.md`. Sensors update after every upload from the phone and every night. No options are needed: the broker host and credentials come from the Supervisor.
+The app uses the Home Assistant MQTT broker (the Mosquitto app, installed and started first) and creates the "RingLife" device with its sensors: indices (Sleep, Movement, Recovery, Stress), sleep debt, resting heart rate, HRV, temperature deviation, sleep start and end, steps today and last sync. Plugins add their own entities, such as the migraine risk. Entity names are in Italian, whatever language the phone app uses. The full list and example automations are in `docs/home-assistant.md`. Sensors update after every upload from the phone and every night. No options are needed: the broker host and credentials come from the Supervisor.

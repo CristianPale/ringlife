@@ -223,6 +223,16 @@ The ring measures heart rate, SpO2, stress, HRV and temperature only while the m
 - RingLife collects up to 6 values (three equal in a row are enough) and keeps the middle one, then always sends the stop, also after an error. Without a value within 60 s (90 s for HRV), or if the frames stop first, the measurement failed.
 - Whether an on-demand measurement also enters the ring's history is unknown.
 
+#### Temperature measured by RingLife
+
+With automatic temperature measurement on, the ring's temperature history (`bc 25`) stays empty: see [Temperature](#temperature-bc-25). So RingLife starts the on-demand measurement itself and uploads the kept value as a `TEMP` sample, like a history value. It does this only with temperature on in the app settings:
+
+- after a successful sync with the app open, at most every 30 minutes, never while the ring is charging and never during another reading or measurement;
+- at night, in an iOS background processing task that only measures;
+- in the iOS morning task, after the full reading.
+
+The native iOS collector waits for up to three non-zero values or 35 seconds, then always sends the stop `6a 0b 00`, also on a timeout or an interrupted task. The app keeps the middle value, stamped with the time of the request. Values from the "Measure now" screen stay on the phone and never reach the server. Background tasks and their limits are in [ios-build.md](ios-build.md#background-reading).
+
 ### Workout and live heart rate (`77`, `78`)
 
 Observed in a capture of a short workout started in the vendor app.
@@ -339,6 +349,7 @@ RingLife sends only `bc 27`, `bc 2a` and `bc 25`.
   - `value`: tenths of a degree Celsius above 20, so °C = `value / 10 + 20`. `0` = no measurement.
 - Example (synthetic): `00 1e 00 a7 a9 …` = today, interval 30, slot 0 empty, slot 1 (00:30) 36.7 °C (`a7` = 167), slot 2 (01:00) 36.9 °C.
 - The value is an estimate of skin temperature at the finger. Only its deviation from the personal baseline is meaningful (see [scores.md](scores.md)).
+- **With RingLife the history stays empty.** The ring answers only the header `00 1e`, also with automatic measurement on (read reply `3a 03 01 01`) and the ring worn for days. Another independent implementation for the R09 uses the same protocol, so this looks like a firmware limit. RingLife measures the temperature itself with `69 0b` (see [Temperature measured by RingLife](#temperature-measured-by-ringlife)).
 
 ### SpO2 (`bc 2a`)
 
@@ -403,7 +414,6 @@ Test fixtures are synthetic, or anonymized with MAC addresses and serial numbers
 - **Unknown bytes**: byte 7 (`06`) of `01` and its reply `01 01 00 00 02`; bytes `0f 00 5f 01` of `43`; the last byte (`05`) of the `16` read reply; byte 3 of the `2c` read reply; the `0a 60` parameters of `38`; bytes 6–7 of `69` frames; the byte `25` of the temperature measurement start `69 0b 25`.
 - **Long-channel setup messages**: the meaning of `bc 30`, `bc 4a` and `bc 41`.
 - **`bc 26`**: acknowledgement or deletion. Never sent until this is known.
-- **Real-time types**: the `69` types for SpO2, HRV and stress, and a command that measures temperature on demand.
 - **Unsolicited events**: the meaning of the `73 12` fields is a hypothesis.
 - **Past days of temperature**: whether a temperature request can return days before today.
 - **Stress scale**: the range of the ring's stress values.

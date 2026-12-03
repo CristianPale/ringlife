@@ -62,7 +62,7 @@ import { LanguageChoice } from '../i18n/language';
 import { MessageKey, t, tp } from '../i18n/i18n';
 import { dateFormat } from '../i18n/i18n';
 
-export const APP_VERSION = '1.3.0';
+export const APP_VERSION = '1.3.1';
 
 const THEMES: readonly ThemeChoice[] = ['system', 'dark', 'light'];
 
